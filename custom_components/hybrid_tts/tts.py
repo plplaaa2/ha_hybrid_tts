@@ -1,6 +1,6 @@
 """TTS entity that routes complete responses to configured providers."""
 
-# Summary: Route one sentence locally and multiple sentences to cloud, with local fallback.
+# Summary: Route through the preferred provider and try the alternative on failure.
 # Related files: config_flow.py, __init__.py, translations/ko.json.
 
 from asyncio import timeout
@@ -16,11 +16,14 @@ from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .config_flow import (
+    CLOUD_FIRST,
     CONF_CLOUD_ENGINE,
     CONF_CLOUD_LANGUAGE,
     CONF_DEBUG,
     CONF_LOCAL_ENGINE,
     CONF_LOCAL_LANGUAGE,
+    CONF_MODE,
+    LOCAL_FIRST,
     PROVIDER_FIELDS,
 )
 
@@ -74,7 +77,7 @@ async def async_setup_entry(
 
 
 class HybridTTSEntity(TextToSpeechEntity):
-    """Route short responses locally and longer responses to cloud TTS."""
+    """Route requests according to the configured provider priority."""
 
     _attr_name = "Hybrid TTS"
 
@@ -96,35 +99,36 @@ class HybridTTSEntity(TextToSpeechEntity):
         self, message: str, language: str, options: dict[str, Any]
     ) -> tuple[str, bytes]:
         """Synthesize the complete message with one provider."""
-        sentence_count = sum(1 for part in message.split(".") if part.strip())
         started = monotonic()
-        engine = self._entry.data[CONF_LOCAL_ENGINE]
-        fallback_reason = None
-        if sentence_count >= 2:
-            cloud = self._entry.data[CONF_CLOUD_ENGINE]
-            if tts.get_engine_instance(self.hass, cloud) is None:
-                fallback_reason = "provider_missing"
-            else:
-                try:
-                    async with timeout(CLOUD_TIMEOUT_SECONDS):
-                        audio = await self._async_synthesize(
-                            cloud, message, language, options
-                        )
-                except Exception as err:
-                    fallback_reason = type(err).__name__
-                else:
-                    self._debug_route(sentence_count, cloud, started)
-                    return audio
+        local = self._entry.data[CONF_LOCAL_ENGINE]
+        cloud = self._entry.data[CONF_CLOUD_ENGINE]
+        mode = self._entry.data.get(CONF_MODE, LOCAL_FIRST)
+        primary, fallback = (cloud, local) if mode == CLOUD_FIRST else (local, cloud)
 
         try:
-            audio = await self._async_synthesize(engine, message, language, options)
+            audio = await self._async_try_provider(primary, message, language, options)
         except Exception as err:
-            self._debug_route(
-                sentence_count, engine, started, fallback_reason, type(err).__name__
-            )
+            fallback_reason = type(err).__name__
+        else:
+            self._debug_route(mode, primary, started)
+            return audio
+
+        try:
+            audio = await self._async_try_provider(fallback, message, language, options)
+        except Exception as err:
+            self._debug_route(mode, fallback, started, fallback_reason, type(err).__name__)
             raise
-        self._debug_route(sentence_count, engine, started, fallback_reason)
+        self._debug_route(mode, fallback, started, fallback_reason)
         return audio
+
+    async def _async_try_provider(
+        self, engine: str, message: str, language: str, options: dict[str, Any]
+    ) -> tuple[str, bytes]:
+        """Apply a wait limit to cloud synthesis in either mode."""
+        if engine == self._entry.data[CONF_CLOUD_ENGINE]:
+            async with timeout(CLOUD_TIMEOUT_SECONDS):
+                return await self._async_synthesize(engine, message, language, options)
+        return await self._async_synthesize(engine, message, language, options)
 
     async def _async_synthesize(
         self,
@@ -160,7 +164,7 @@ class HybridTTSEntity(TextToSpeechEntity):
 
     def _debug_route(
         self,
-        sentence_count: int,
+        mode: str,
         engine: str,
         started: float,
         fallback_reason: str | None = None,
@@ -171,9 +175,9 @@ class HybridTTSEntity(TextToSpeechEntity):
             return
 
         _LOGGER.warning(
-            "TTS engine=%s sentences=%d elapsed=%.2fs fallback=%s error=%s",
+            "TTS engine=%s mode=%s elapsed=%.2fs fallback=%s error=%s",
             engine,
-            sentence_count,
+            mode,
             monotonic() - started,
             fallback_reason or "-",
             error_type or "-",

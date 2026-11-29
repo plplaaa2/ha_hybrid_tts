@@ -4,3 +4,4 @@
 {"date":"2026-11-29","dev_version":"dev-0004","summary":"Set manifest version to 0.1.0 so Home Assistant can load the custom integration."}
 {"date":"2026-11-29","dev_version":"dev-0005","summary":"Keep local TTS available during cloud outages, bound cloud waits, validate shared languages, and log routing outcomes."}
 {"date":"2026-11-29","dev_version":"dev-0006","summary":"Select each TTS provider's language and voice independently and support reconfiguring existing entries."}
+{"date":"2026-11-29","dev_version":"dev-0007","summary":"Add local-first and cloud-first modes with a single fallback attempt."}

@@ -1,13 +1,22 @@
 {
+  "selector": {
+    "mode": {
+      "options": {
+        "local_first": "로컬 우선",
+        "cloud_first": "클라우드 우선"
+      }
+    }
+  },
   "config": {
     "step": {
       "user": {
         "title": "Hybrid TTS 설정",
-        "description": "한 문장은 로컬 TTS로, 두 문장 이상은 클라우드 TTS로 전달합니다. 클라우드 합성에 실패하면 전체 문장을 로컬 TTS로 다시 합성합니다.",
+        "description": "우선 제공자가 실패하면 다른 제공자로 응답 전체를 다시 합성합니다.",
         "data": {
           "local_engine": "로컬 TTS 제공자",
           "cloud_engine": "클라우드 TTS 제공자",
-          "debug": "상세 디버그"
+          "debug": "상세 디버그",
+          "mode": "TTS 우선 모드"
         }
       },
       "languages": {

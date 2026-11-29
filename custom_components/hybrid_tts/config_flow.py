@@ -14,6 +14,9 @@ DOMAIN = "hybrid_tts"
 CONF_LOCAL_ENGINE = "local_engine"
 CONF_CLOUD_ENGINE = "cloud_engine"
 CONF_DEBUG = "debug"
+CONF_MODE = "mode"
+LOCAL_FIRST = "local_first"
+CLOUD_FIRST = "cloud_first"
 CONF_LOCAL_LANGUAGE = "local_language"
 CONF_CLOUD_LANGUAGE = "cloud_language"
 CONF_LOCAL_VOICE = "local_voice"
@@ -102,6 +105,19 @@ class HybridTTSConfigFlow(ConfigFlow, domain=DOMAIN):
                 ),
                 probatio.Required(CONF_DEBUG, default=False): (
                     selector.BooleanSelector()
+                ),
+                probatio.Required(
+                    CONF_MODE,
+                    default=(
+                        self._get_reconfigure_entry().data.get(CONF_MODE, LOCAL_FIRST)
+                        if self.source == "reconfigure"
+                        else LOCAL_FIRST
+                    ),
+                ): selector.SelectSelector(
+                    selector.SelectSelectorConfig(
+                        options=[LOCAL_FIRST, CLOUD_FIRST],
+                        translation_key="mode",
+                    )
                 ),
             }
         )
