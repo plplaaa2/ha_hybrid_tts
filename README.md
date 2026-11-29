@@ -1,58 +1,60 @@
 # Hybrid TTS for Home Assistant
 
+English | [한국어](README.ko.md)
+
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg?style=for-the-badge)](https://github.com/hacs/integration)
 ![version](https://img.shields.io/badge/version-v0.1.0-blue.svg?style=for-the-badge)
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20Me-F16061?style=for-the-badge&logo=ko-fi)](https://ko-fi.com/plplaaa2)
 
-Home Assistant에 등록된 로컬과 클라우드 TTS를 하나의 Assist 음성 합성 엔진으로 연결합니다. 우선 제공자가 실패하면 다른 제공자가 응답 전체를 합성합니다.
+Hybrid TTS connects your existing local and cloud text-to-speech providers as a single engine for Home Assistant Assist. If the preferred provider fails, the other provider synthesizes the entire response.
 
-## 설치
+## Installation
 
 ### HACS
 
-[![Open your Home Assistant instance and open a repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=plplaaa2&repository=ha_hybrid_tts&category=integration)
+[![Open this repository in the Home Assistant Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=plplaaa2&repository=ha_hybrid_tts&category=integration)
 
-HACS에서 이 저장소를 사용자 지정 통합 저장소로 추가하고 **Hybrid TTS**를 설치한 뒤 Home Assistant를 재시작합니다. 개발 버전을 사용할 때는 HACS에서 `dev` 브랜치를 선택합니다.
+Add this repository to HACS as a custom integration repository, install **Hybrid TTS**, and restart Home Assistant. To install the development version, select the `dev` branch in HACS.
 
-### 수동 설치
+### Manual installation
 
-`custom_components/hybrid_tts` 폴더 전체를 Home Assistant의 `config/custom_components/`에 복사하고 재시작합니다.
+Copy the entire `custom_components/hybrid_tts` folder into `config/custom_components/` and restart Home Assistant.
 
-## 설정
+## Setup
 
-1. Home Assistant에 로컬 TTS와 클라우드 TTS를 각각 등록합니다.
-2. **설정 → 기기 및 서비스 → 통합 추가**에서 **Hybrid TTS**를 검색하여 추가합니다.
-3. 로컬과 클라우드 제공자, 우선 모드를 선택합니다.
-4. 각 제공자의 언어를 선택합니다. 목소리 목록이 있으면 원하는 목소리를 선택합니다.
-5. **설정 → 음성 도우미**에서 사용할 어시스턴트의 음성 합성 엔진으로 **Hybrid TTS**를 선택합니다.
+1. Set up a local TTS provider and a cloud TTS provider in Home Assistant.
+2. Open **Settings → Devices & services → Add integration** and add **Hybrid TTS**.
+3. Select the local and cloud providers and choose which provider to try first.
+4. Select a language for each provider. Choose a voice if the provider lists voices for that language.
+5. Open **Settings → Voice assistants** and select **Hybrid TTS** as the text-to-speech engine for your assistant.
 
-## TTS 옵션
+## TTS options
 
-**설정 → 기기 및 서비스 → Hybrid TTS → 재구성**에서 변경합니다.
+To change these options, open **Settings → Devices & services → Hybrid TTS → Reconfigure**.
 
-| 항목 | 사용법 | 기본값 |
+| Option | How to use it | Default |
 | --- | --- | --- |
-| 로컬 TTS 제공자 | 등록된 로컬 음성 합성 엔진을 선택합니다. | 선택 필요 |
-| 클라우드 TTS 제공자 | 로컬과 다른 등록된 클라우드 엔진을 선택합니다. | 선택 필요 |
-| TTS 우선 모드 | 어떤 제공자로 먼저 합성할지 선택합니다. | 로컬 우선 |
-| 제공자별 언어 | 각 엔진에서 지원하는 언어를 따로 선택합니다. 예를 들어 로컬은 `ko`, 클라우드는 `ko-KR`로 설정할 수 있습니다. | 선택 필요 |
-| 제공자별 목소리 | 선택한 언어의 목소리 목록이 제공되면 골라 쓸 수 있습니다. | 엔진 기본 목소리 |
-| 상세 디버그 | 시스템 로그에 모드, 제공자, 소요 시간과 폴백 사유를 표시합니다. | 끔 |
+| Local TTS provider | Select a registered local speech synthesis engine. | Required |
+| Cloud TTS provider | Select a registered cloud engine distinct from the local engine. | Required |
+| TTS priority | Choose which provider synthesizes speech first. | Local first |
+| Language per provider | Select a language supported by each engine. For example, the local engine can use `ko` while the cloud engine uses `ko-KR`. | Required |
+| Voice per provider | Pick a voice if the provider lists voices for the selected language. | Provider default |
+| Detailed debugging | Log the selected mode, provider, elapsed time, and fallback reason. | Off |
 
-### 우선 모드 사용
+### Priority modes
 
-**로컬 우선**에서는 로컬로 먼저 합성하고 실패하면 클라우드로 한 번 재시도합니다. **클라우드 우선**에서는 클라우드로 먼저 합성하고 인터넷 단절이나 합성 실패 시 로컬로 한 번 재시도합니다. 재시도에는 해당 제공자에 설정한 언어와 목소리를 사용합니다.
+In **Local first** mode, Hybrid TTS tries the local engine and falls back to the cloud engine once if local synthesis fails. In **Cloud first** mode, it tries the cloud engine and falls back to the local engine once if cloud synthesis fails, including when the internet connection is down. Each attempt uses the language and voice configured for that provider.
 
-클라우드 합성은 최대 5초까지 기다립니다. 제공자 미등록과 빈 오디오도 실패로 처리합니다. Hybrid TTS는 로컬 합성에 별도 시간 제한을 두지 않습니다. Assist가 같은 응답의 캐시된 음성을 재생할 때는 Hybrid TTS가 다시 호출되지 않을 수 있습니다.
+Hybrid TTS waits up to five seconds for cloud synthesis. An unavailable provider or an empty audio result counts as a failure. Hybrid TTS applies no time limit to local synthesis. Assist may play a cached audio response without calling Hybrid TTS again.
 
-인터넷이 끊겼을 때도 조명 제어나 기기 상태 조회 같은 로컬 명령을 음성으로 쓰려면 로컬 STT와 [Korea Smart Intent Agent](https://github.com/plplaaa2/smart_intent_agent)를 함께 설정할 수 있습니다.
+To keep voice commands such as lighting control and device status queries available during internet outages, you can pair Hybrid TTS with local speech-to-text and [Korea Smart Intent Agent](https://github.com/plplaaa2/smart_intent_agent).
 
-### 상세 디버그 사용
+### Detailed debugging
 
-**상세 디버그**를 켜고 음성 명령을 다시 실행한 뒤 **설정 → 시스템 → 로그**에서 Hybrid TTS의 기록을 확인합니다. Assist 실행 기록의 TTS 단계에는 최상위 엔진과 입출력이 표시되며, 내부 제공자와 폴백 사유는 시스템 로그에 표시됩니다.
+Enable **Detailed debugging**, repeat the voice command, and open **Settings → System → Logs** to see Hybrid TTS entries. The TTS stage in the Assist debug trace shows the top-level engine and its input and output. The system log shows the underlying provider and fallback reason.
 
-## 지원
+## Support
 
-문제는 [GitHub Issues](https://github.com/plplaaa2/ha_hybrid_tts/issues)에 Home Assistant 버전과 재현 방법을 포함해 알려주세요. 공유하는 로그에서 토큰과 개인 정보는 제거해 주세요.
+Report problems in [GitHub Issues](https://github.com/plplaaa2/ha_hybrid_tts/issues) with your Home Assistant version and steps to reproduce. Remove tokens and personal information before sharing logs.
 
-[Ko-fi에서 프로젝트 후원하기](https://ko-fi.com/plplaaa2)
+[Support the project on Ko-fi](https://ko-fi.com/plplaaa2)

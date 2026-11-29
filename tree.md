@@ -1,6 +1,6 @@
 # Repository tree
 
-- README.md, tree.md, .gitignore, hacs.json — repository documentation and HACS metadata.
+- README.md, README.ko.md, tree.md, .gitignore, hacs.json — English and Korean documentation and HACS metadata.
 - AGENTS.md, changelog.jsonl, caution.jsonl — local development files ignored by Git.
 - .github/workflows/validate.yml — HACS repository and Home Assistant Hassfest validation.
 - custom_components/hybrid_tts/ — integration entry point, configuration flow, manifest, routed TTS entity, and Korean and English UI translations.
