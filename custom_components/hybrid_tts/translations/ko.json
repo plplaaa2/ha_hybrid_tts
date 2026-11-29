@@ -7,6 +7,18 @@
       }
     }
   },
+  "services": {
+    "clear_cache": {
+      "name": "Hybrid TTS 캐시 지우기",
+      "description": "선택한 Hybrid TTS 설정에 영구 저장된 음성을 삭제합니다.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Hybrid TTS 설정",
+          "description": "캐시를 삭제할 설정을 선택합니다."
+        }
+      }
+    }
+  },
   "config": {
     "step": {
       "user": {
@@ -16,7 +28,8 @@
           "local_engine": "로컬 TTS 제공자",
           "cloud_engine": "클라우드 TTS 제공자",
           "debug": "상세 디버그",
-          "mode": "TTS 우선 모드"
+          "mode": "TTS 우선 모드",
+          "use_tts_cache": "TTS 캐시 사용"
         }
       },
       "languages": {

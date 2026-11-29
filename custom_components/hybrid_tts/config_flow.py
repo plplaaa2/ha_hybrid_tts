@@ -14,6 +14,7 @@ DOMAIN = "hybrid_tts"
 CONF_LOCAL_ENGINE = "local_engine"
 CONF_CLOUD_ENGINE = "cloud_engine"
 CONF_DEBUG = "debug"
+CONF_CACHE = "use_tts_cache"
 CONF_MODE = "mode"
 LOCAL_FIRST = "local_first"
 CLOUD_FIRST = "cloud_first"
@@ -117,6 +118,7 @@ class HybridTTSConfigFlow(ConfigFlow, domain=DOMAIN):
                 probatio.Required(CONF_DEBUG, default=False): (
                     selector.BooleanSelector()
                 ),
+                probatio.Required(CONF_CACHE, default=False): selector.BooleanSelector(),
                 probatio.Required(
                     CONF_MODE,
                     default=(

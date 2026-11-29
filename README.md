@@ -40,6 +40,13 @@ To change these options, open **Settings → Devices & services → Hybrid TTS �
 | Language per provider | Select a language supported by each engine. For example, the local engine can use `ko` while the cloud engine uses `ko-KR`. | Required |
 | Voice per provider | Pick a voice if the provider lists voices for the selected language. | Provider default |
 | Detailed debugging | Log the selected mode, provider, elapsed time, and fallback reason. | Off |
+| Use TTS cache | Save on/off response audio on the first synthesis and reuse it locally. | Off |
+
+### Persistent audio cache
+
+Enable **Use TTS cache** to save synthesized responses ending in `켰습니다.` or `껐습니다.`. If the complete response and provider settings match, Hybrid TTS reuses the audio even after a Home Assistant restart. It checks the preferred provider's cache first and plays the alternative provider's cached audio if that is the only match. Previously cached cloud audio can play offline.
+
+Disabling the option pauses cache reads and writes and keeps the files. To delete them, open **Developer tools → Actions**, select **Clear Hybrid TTS cache** (`hybrid_tts.clear_cache`), and choose a configuration. This clears the Hybrid TTS cache. If Assist still plays an old result, clear Home Assistant's built-in TTS cache separately. Use the same action to refresh audio when a provider changes its default voice without a change to the Hybrid TTS settings.
 
 ### Priority modes
 

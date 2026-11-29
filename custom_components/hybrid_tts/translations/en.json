@@ -7,6 +7,18 @@
       }
     }
   },
+  "services": {
+    "clear_cache": {
+      "name": "Clear Hybrid TTS cache",
+      "description": "Delete the audio stored on disk for the selected Hybrid TTS configuration.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Hybrid TTS configuration",
+          "description": "Select the configuration whose cache you want to clear."
+        }
+      }
+    }
+  },
   "config": {
     "step": {
       "user": {
@@ -16,7 +28,8 @@
           "local_engine": "Local TTS provider",
           "cloud_engine": "Cloud TTS provider",
           "debug": "Detailed debugging",
-          "mode": "TTS priority"
+          "mode": "TTS priority",
+          "use_tts_cache": "Use TTS cache"
         }
       },
       "languages": {
