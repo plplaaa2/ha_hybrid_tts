@@ -6,5 +6,6 @@
   "dependencies": ["tts"],
   "documentation": "https://github.com/plplaaa2/ha_hybrid_tts",
   "iot_class": "local_polling",
-  "requirements": []
+  "requirements": [],
+  "version": "0.1.0"
 }
