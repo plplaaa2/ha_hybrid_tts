@@ -56,6 +56,13 @@ class HybridTTSConfigFlow(ConfigFlow, domain=DOMAIN):
 
     VERSION = 1
 
+    @property
+    def _saved_settings(self):
+        """Return the original settings when editing an existing entry."""
+        if self.source == "reconfigure":
+            return self._get_reconfigure_entry().data
+        return {}
+
     async def async_step_reconfigure(self, user_input=None):
         """Select providers again for an existing entry."""
         return await self.async_step_user(user_input)
@@ -69,10 +76,14 @@ class HybridTTSConfigFlow(ConfigFlow, domain=DOMAIN):
             return self.async_abort(reason="no_tts_engines")
 
         errors: dict[str, str] = {}
+        available = {choice["value"] for choice in choices}
+        suggestions = dict(self._saved_settings if user_input is None else user_input)
+        for engine_key, _, _ in PROVIDER_FIELDS:
+            if suggestions.get(engine_key) not in available:
+                suggestions.pop(engine_key, None)
         if user_input is not None:
             local = user_input[CONF_LOCAL_ENGINE]
             cloud = user_input[CONF_CLOUD_ENGINE]
-            available = {choice["value"] for choice in choices}
             local_provider = (
                 tts.get_engine_instance(self.hass, local) if local in available else None
             )
@@ -122,13 +133,17 @@ class HybridTTSConfigFlow(ConfigFlow, domain=DOMAIN):
             }
         )
         return self.async_show_form(
-            step_id="user", data_schema=data_schema, errors=errors
+            step_id="user",
+            data_schema=self.add_suggested_values_to_schema(data_schema, suggestions),
+            errors=errors,
         )
 
     async def async_step_languages(self, user_input=None):
         """Select the language separately for each registered provider."""
         fields = {}
         errors = {}
+        suggestions = {}
+        saved = self._saved_settings
         for engine_key, language_key, _ in PROVIDER_FIELDS:
             provider = tts.get_engine_instance(self.hass, self._settings[engine_key])
             if provider is None:
@@ -138,6 +153,13 @@ class HybridTTSConfigFlow(ConfigFlow, domain=DOMAIN):
                 return self.async_abort(reason="no_languages")
             if user_input is not None and user_input.get(language_key) not in languages:
                 errors[language_key] = "no_languages"
+            previous = None
+            if user_input is not None:
+                previous = user_input.get(language_key)
+            elif saved.get(engine_key) == self._settings[engine_key]:
+                previous = saved.get(language_key)
+            if previous in languages:
+                suggestions[language_key] = previous
             fields[probatio.Required(language_key)] = selector.SelectSelector(
                 selector.SelectSelectorConfig(options=languages)
             )
@@ -145,13 +167,19 @@ class HybridTTSConfigFlow(ConfigFlow, domain=DOMAIN):
             self._settings.update(user_input)
             return await self.async_step_voices()
         return self.async_show_form(
-            step_id="languages", data_schema=probatio.Schema(fields), errors=errors
+            step_id="languages",
+            data_schema=self.add_suggested_values_to_schema(
+                probatio.Schema(fields), suggestions
+            ),
+            errors=errors,
         )
 
     async def async_step_voices(self, user_input=None):
         """Select voices where the provider exposes a supported voice option."""
         fields = {}
         errors = {}
+        suggestions = {}
+        saved = self._saved_settings
         for engine_key, language_key, voice_key in PROVIDER_FIELDS:
             provider = tts.get_engine_instance(self.hass, self._settings[engine_key])
             if provider is None:
@@ -170,6 +198,16 @@ class HybridTTSConfigFlow(ConfigFlow, domain=DOMAIN):
                 fields[probatio.Optional(voice_key)] = selector.SelectSelector(
                     selector.SelectSelectorConfig(options=choices)
                 )
+                previous = None
+                if user_input is not None:
+                    previous = user_input.get(voice_key)
+                elif (
+                    saved.get(engine_key) == self._settings[engine_key]
+                    and saved.get(language_key) == self._settings[language_key]
+                ):
+                    previous = saved.get(voice_key)
+                if any(voice.voice_id == previous for voice in voices):
+                    suggestions[voice_key] = previous
             if user_input is not None and voice_key in user_input and not any(
                 voice.voice_id == user_input[voice_key] for voice in voices or []
             ):
@@ -182,5 +220,9 @@ class HybridTTSConfigFlow(ConfigFlow, domain=DOMAIN):
                 )
             return self.async_create_entry(title="Hybrid TTS", data=self._settings)
         return self.async_show_form(
-            step_id="voices", data_schema=probatio.Schema(fields), errors=errors
+            step_id="voices",
+            data_schema=self.add_suggested_values_to_schema(
+                probatio.Schema(fields), suggestions
+            ),
+            errors=errors,
         )
