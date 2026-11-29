@@ -1,0 +1,50 @@
+{
+  "selector": {
+    "mode": {
+      "options": {
+        "local_first": "Local first",
+        "cloud_first": "Cloud first"
+      }
+    }
+  },
+  "config": {
+    "step": {
+      "user": {
+        "title": "Configure Hybrid TTS",
+        "description": "If the preferred provider fails, the other provider synthesizes the full response.",
+        "data": {
+          "local_engine": "Local TTS provider",
+          "cloud_engine": "Cloud TTS provider",
+          "debug": "Detailed debugging",
+          "mode": "TTS priority"
+        }
+      },
+      "languages": {
+        "title": "Choose a language for each provider",
+        "data": {
+          "local_language": "Local TTS language",
+          "cloud_language": "Cloud TTS language"
+        }
+      },
+      "voices": {
+        "title": "Choose a voice for each provider",
+        "description": "Leave a voice unset to use the provider's default voice.",
+        "data": {
+          "local_voice": "Local TTS voice",
+          "cloud_voice": "Cloud TTS voice"
+        }
+      }
+    },
+    "error": {
+      "engines_must_differ": "Choose different providers for local and cloud TTS.",
+      "provider_unavailable": "The selected TTS provider is not currently registered.",
+      "no_languages": "Choose a language supported by the selected provider.",
+      "voice_unavailable": "Choose a voice available for this language."
+    },
+    "abort": {
+      "no_tts_engines": "No TTS providers are registered. Set up TTS in Home Assistant first.",
+      "provider_unavailable": "The selected TTS provider is not currently registered.",
+      "no_languages": "The selected TTS provider no longer supports this language."
+    }
+  }
+}
