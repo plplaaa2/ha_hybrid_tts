@@ -1,0 +1,21 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Hybrid TTS 설정",
+        "description": "한 문장은 로컬 TTS로, 두 문장 이상은 클라우드 TTS로 전달합니다. 클라우드 합성에 실패하면 전체 문장을 로컬 TTS로 다시 합성합니다.",
+        "data": {
+          "local_engine": "로컬 TTS 제공자",
+          "cloud_engine": "클라우드 TTS 제공자",
+          "debug": "상세 디버그"
+        }
+      }
+    },
+    "error": {
+      "engines_must_differ": "로컬과 클라우드 TTS 제공자는 서로 달라야 합니다."
+    },
+    "abort": {
+      "no_tts_engines": "선택할 수 있는 등록된 TTS 제공자가 없습니다. 먼저 Home Assistant에서 TTS를 설정하세요."
+    }
+  }
+}

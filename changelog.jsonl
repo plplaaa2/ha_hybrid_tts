@@ -1,2 +1,3 @@
 {"date":"2026-11-27","dev_version":"dev-0001","summary":"Establish design and repository skeleton."}
 {"date":"2026-11-29","dev_version":"dev-0002","summary":"Add the Home Assistant custom integration scaffold for local and cloud TTS routing."}
+{"date":"2026-11-29","dev_version":"dev-0003","summary":"Implement sentence-count routing, local fallback for cloud failures, provider selectors, and opt-in route diagnostics."}

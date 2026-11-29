@@ -3,7 +3,8 @@
   "name": "Hybrid TTS",
   "codeowners": [],
   "config_flow": true,
-  "documentation": "https://github.com/plplaaa2/hybrid_tts",
+  "dependencies": ["tts"],
+  "documentation": "https://github.com/plplaaa2/ha_hybrid_tts",
   "iot_class": "local_polling",
   "requirements": []
 }
