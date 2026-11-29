@@ -2,3 +2,4 @@
 {"date":"2026-11-29","dev_version":"dev-0002","summary":"Add the Home Assistant custom integration scaffold for local and cloud TTS routing."}
 {"date":"2026-11-29","dev_version":"dev-0003","summary":"Implement sentence-count routing, local fallback for cloud failures, provider selectors, and opt-in route diagnostics."}
 {"date":"2026-11-29","dev_version":"dev-0004","summary":"Set manifest version to 0.1.0 so Home Assistant can load the custom integration."}
+{"date":"2026-11-29","dev_version":"dev-0005","summary":"Keep local TTS available during cloud outages, bound cloud waits, validate shared languages, and log routing outcomes."}

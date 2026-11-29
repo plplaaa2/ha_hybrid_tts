@@ -1,23 +1,24 @@
 """TTS entity that routes complete responses to configured providers."""
 
 # Summary: Route one sentence locally and multiple sentences to cloud, with local fallback.
-# Related files: config_flow.py, __init__.py, strings.json.
+# Related files: config_flow.py, __init__.py, translations/ko.json.
 
+from asyncio import timeout
 import logging
+from time import monotonic
 from typing import Any
 
 from homeassistant.components import tts
-from homeassistant.components.conversation import trace as conversation_trace
 from homeassistant.components.tts import TextToSpeechEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ConfigEntryNotReady
+from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .config_flow import CONF_CLOUD_ENGINE, CONF_DEBUG, CONF_LOCAL_ENGINE
 
 _LOGGER = logging.getLogger(__name__)
-DOMAIN = "hybrid_tts"
+CLOUD_TIMEOUT_SECONDS = 5
 
 
 async def async_setup_entry(
@@ -30,27 +31,30 @@ async def async_setup_entry(
     cloud_engine = entry.data[CONF_CLOUD_ENGINE]
     local_provider = tts.get_engine_instance(hass, local_engine)
     cloud_provider = tts.get_engine_instance(hass, cloud_engine)
-    if local_provider is None or cloud_provider is None:
-        raise ConfigEntryNotReady("A configured TTS provider is no longer available")
+    if local_provider is None:
+        raise ConfigEntryNotReady("The configured local TTS provider is not available")
 
-    languages = sorted(
-        set(local_provider.supported_languages or [])
-        | set(cloud_provider.supported_languages or [])
-    )
-    options = sorted(
-        set(local_provider.supported_options or [])
-        | set(cloud_provider.supported_options or [])
-    )
-    default_language = local_provider.default_language or next(iter(languages), None)
-    if not languages or default_language is None:
+    languages = set(local_provider.supported_languages or [])
+    options = set(local_provider.supported_options or [])
+    if not languages:
         raise ConfigEntryNotReady("Configured TTS providers do not expose languages")
+    if cloud_provider is not None:
+        common_languages = languages.intersection(cloud_provider.supported_languages or [])
+        if common_languages:
+            languages = common_languages
+        options.intersection_update(cloud_provider.supported_options or [])
+    else:
+        options.clear()
+    default_language = local_provider.default_language
+    if default_language not in languages:
+        default_language = min(languages)
 
     async_add_entities(
         [
             HybridTTSEntity(
                 entry,
-                languages,
-                options,
+                sorted(languages),
+                sorted(options),
                 default_language,
             )
         ]
@@ -81,33 +85,34 @@ class HybridTTSEntity(TextToSpeechEntity):
     ) -> tuple[str, bytes]:
         """Synthesize the complete message with one provider."""
         sentence_count = sum(1 for part in message.split(".") if part.strip())
-        use_cloud = sentence_count >= 2
-        primary_engine = self._entry.data[
-            CONF_CLOUD_ENGINE if use_cloud else CONF_LOCAL_ENGINE
-        ]
-        fallback_engine = self._entry.data[CONF_LOCAL_ENGINE]
+        started = monotonic()
+        engine = self._entry.data[CONF_LOCAL_ENGINE]
+        fallback_reason = None
+        if sentence_count >= 2:
+            cloud = self._entry.data[CONF_CLOUD_ENGINE]
+            if tts.get_engine_instance(self.hass, cloud) is None:
+                fallback_reason = "provider_missing"
+            else:
+                try:
+                    async with timeout(CLOUD_TIMEOUT_SECONDS):
+                        audio = await self._async_synthesize(
+                            cloud, message, language, options
+                        )
+                except Exception as err:
+                    fallback_reason = type(err).__name__
+                else:
+                    self._debug_route(sentence_count, cloud, started)
+                    return audio
 
-        if not use_cloud:
-            self._debug_route(sentence_count, "local", primary_engine)
-            return await self._async_synthesize(
-                primary_engine, message, language, options
-            )
-
-        self._debug_route(sentence_count, "cloud", primary_engine)
         try:
-            return await self._async_synthesize(
-                primary_engine, message, language, options
-            )
+            audio = await self._async_synthesize(engine, message, language, options)
         except Exception as err:
             self._debug_route(
-                sentence_count,
-                "local_fallback",
-                fallback_engine,
-                error_type=type(err).__name__,
+                sentence_count, engine, started, fallback_reason, type(err).__name__
             )
-            return await self._async_synthesize(
-                fallback_engine, message, language, options
-            )
+            raise
+        self._debug_route(sentence_count, engine, started, fallback_reason)
+        return audio
 
     async def _async_synthesize(
         self,
@@ -125,37 +130,34 @@ class HybridTTSEntity(TextToSpeechEntity):
             options=options,
             cache=False,
         )
-        return await tts.async_get_media_source_audio(self.hass, media_source_id)
+        extension, audio = await tts.async_get_media_source_audio(
+            self.hass, media_source_id
+        )
+        if not audio:
+            raise EmptyAudioError("TTS provider returned empty audio")
+        return extension, audio
 
     def _debug_route(
         self,
         sentence_count: int,
-        route: str,
         engine: str,
-        *,
+        started: float,
+        fallback_reason: str | None = None,
         error_type: str | None = None,
     ) -> None:
         """Write privacy-safe route details when detailed debugging is enabled."""
         if not self._entry.data.get(CONF_DEBUG, False):
             return
 
-        detail: dict[str, str | int] = {
-            "source": DOMAIN,
-            "sentence_count": sentence_count,
-            "route": route,
-            "engine": engine,
-        }
-        if error_type is not None:
-            detail["cloud_error_type"] = error_type
-
-        conversation_trace.async_conversation_trace_append(
-            conversation_trace.ConversationTraceEventType.AGENT_DETAIL,
-            detail,
-        )
-        _LOGGER.debug(
-            "TTS route=%s engine=%s sentence_count=%d%s",
-            route,
+        _LOGGER.warning(
+            "TTS engine=%s sentences=%d elapsed=%.2fs fallback=%s error=%s",
             engine,
             sentence_count,
-            f" error_type={error_type}" if error_type else "",
+            monotonic() - started,
+            fallback_reason or "-",
+            error_type or "-",
         )
+
+
+class EmptyAudioError(HomeAssistantError):
+    """The provider returned no playable audio."""

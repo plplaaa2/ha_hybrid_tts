@@ -1,7 +1,7 @@
 """Configuration flow for selecting existing TTS providers."""
 
 # Summary: Select registered local/cloud engines and the debug switch.
-# Related files: __init__.py, tts.py, strings.json.
+# Related files: __init__.py, tts.py, translations/ko.json.
 
 from typing import Any
 
@@ -54,8 +54,23 @@ class HybridTTSConfigFlow(ConfigFlow, domain=DOMAIN):
 
         errors: dict[str, str] = {}
         if user_input is not None:
-            if user_input[CONF_LOCAL_ENGINE] == user_input[CONF_CLOUD_ENGINE]:
+            local = user_input[CONF_LOCAL_ENGINE]
+            cloud = user_input[CONF_CLOUD_ENGINE]
+            available = {choice["value"] for choice in choices}
+            local_provider = (
+                tts.get_engine_instance(self.hass, local) if local in available else None
+            )
+            cloud_provider = (
+                tts.get_engine_instance(self.hass, cloud) if cloud in available else None
+            )
+            if local == cloud:
                 errors["base"] = "engines_must_differ"
+            elif local_provider is None or cloud_provider is None:
+                errors["base"] = "provider_unavailable"
+            elif not set(local_provider.supported_languages or []).intersection(
+                cloud_provider.supported_languages or []
+            ):
+                errors["base"] = "no_common_language"
             else:
                 return self.async_create_entry(
                     title="Hybrid TTS",

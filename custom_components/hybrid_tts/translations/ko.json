@@ -12,7 +12,9 @@
       }
     },
     "error": {
-      "engines_must_differ": "로컬과 클라우드 TTS 제공자는 서로 달라야 합니다."
+      "engines_must_differ": "로컬과 클라우드 TTS 제공자는 서로 달라야 합니다.",
+      "provider_unavailable": "선택한 TTS 제공자가 현재 등록되어 있지 않습니다.",
+      "no_common_language": "두 제공자가 같은 언어 코드를 지원해야 합니다. 예를 들어 ko와 ko-KR은 서로 다른 코드입니다."
     },
     "abort": {
       "no_tts_engines": "선택할 수 있는 등록된 TTS 제공자가 없습니다. 먼저 Home Assistant에서 TTS를 설정하세요."
