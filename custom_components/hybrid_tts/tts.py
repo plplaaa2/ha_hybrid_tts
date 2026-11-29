@@ -15,7 +15,14 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .config_flow import CONF_CLOUD_ENGINE, CONF_DEBUG, CONF_LOCAL_ENGINE
+from .config_flow import (
+    CONF_CLOUD_ENGINE,
+    CONF_CLOUD_LANGUAGE,
+    CONF_DEBUG,
+    CONF_LOCAL_ENGINE,
+    CONF_LOCAL_LANGUAGE,
+    PROVIDER_FIELDS,
+)
 
 _LOGGER = logging.getLogger(__name__)
 CLOUD_TIMEOUT_SECONDS = 5
@@ -48,6 +55,11 @@ async def async_setup_entry(
     default_language = local_provider.default_language
     if default_language not in languages:
         default_language = min(languages)
+    if configured_local := entry.data.get(CONF_LOCAL_LANGUAGE):
+        default_language = configured_local
+        languages = {configured_local}
+        if configured_cloud := entry.data.get(CONF_CLOUD_LANGUAGE):
+            languages.add(configured_cloud)
 
     async_add_entities(
         [
@@ -122,6 +134,15 @@ class HybridTTSEntity(TextToSpeechEntity):
         options: dict[str, Any],
     ) -> tuple[str, bytes]:
         """Use Home Assistant's TTS media source API for the selected engine."""
+        for engine_key, language_key, voice_key in PROVIDER_FIELDS:
+            if engine == self._entry.data[engine_key]:
+                if configured_language := self._entry.data.get(language_key):
+                    language = configured_language
+                    options = dict(options)
+                    options.pop("voice", None)
+                    if voice := self._entry.data.get(voice_key):
+                        options["voice"] = voice
+                break
         media_source_id = tts.generate_media_source_id(
             self.hass,
             message=message,
