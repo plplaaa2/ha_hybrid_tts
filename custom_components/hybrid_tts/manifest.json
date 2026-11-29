@@ -1,0 +1,9 @@
+{
+  "domain": "hybrid_tts",
+  "name": "Hybrid TTS",
+  "codeowners": [],
+  "config_flow": true,
+  "documentation": "https://github.com/plplaaa2/hybrid_tts",
+  "iot_class": "local_polling",
+  "requirements": []
+}
