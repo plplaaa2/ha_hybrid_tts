@@ -10,7 +10,7 @@ Home Assistant에 등록된 로컬과 클라우드 TTS를 하나의 Assist 음�
 
 ### HACS
 
-[![HACS에서 저장소 열기](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=plplaaa2&repository=ha_hybrid_tts)
+[![Open your Home Assistant instance and open a repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=plplaaa2&repository=ha_hybrid_tts&category=integration)
 
 HACS에서 이 저장소를 사용자 지정 통합 저장소로 추가하고 **Hybrid TTS**를 설치한 뒤 Home Assistant를 재시작합니다. 개발 버전을 사용할 때는 HACS에서 `dev` 브랜치를 선택합니다.
 
@@ -52,8 +52,6 @@ HACS에서 이 저장소를 사용자 지정 통합 저장소로 추가하고 **
 **상세 디버그**를 켜고 음성 명령을 다시 실행한 뒤 **설정 → 시스템 → 로그**에서 Hybrid TTS의 기록을 확인합니다. Assist 실행 기록의 TTS 단계에는 최상위 엔진과 입출력이 표시되며, 내부 제공자와 폴백 사유는 시스템 로그에 표시됩니다.
 
 ## 지원
-
-개발 변경 사항은 [변경 내역](changelog.jsonl)에서 확인할 수 있습니다.
 
 문제는 [GitHub Issues](https://github.com/plplaaa2/ha_hybrid_tts/issues)에 Home Assistant 버전과 재현 방법을 포함해 알려주세요. 공유하는 로그에서 토큰과 개인 정보는 제거해 주세요.
 
