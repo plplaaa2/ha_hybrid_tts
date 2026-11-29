@@ -1,32 +1,60 @@
 # Hybrid TTS for Home Assistant
 
-Home Assistant에 이미 등록된 TTS 제공자를 연결해 응답 전체를 로컬 또는 클라우드로 라우팅하는 사용자 지정 통합입니다.
+[![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg?style=for-the-badge)](https://github.com/hacs/integration)
+![version](https://img.shields.io/badge/version-v0.1.0-blue.svg?style=for-the-badge)
+[![Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20Me-F16061?style=for-the-badge&logo=ko-fi)](https://ko-fi.com/plplaaa2)
 
-## 초기 버전 동작
+Home Assistant에 등록된 로컬과 클라우드 TTS를 하나의 Assist 음성 합성 엔진으로 연결합니다. 우선 제공자가 실패하면 다른 제공자가 응답 전체를 합성합니다.
 
-- 로컬 우선은 로컬에서 먼저 합성하고 실패하면 클라우드로 한 번 재시도합니다.
-- 클라우드 우선은 클라우드에서 먼저 합성하고 실패하면 로컬로 한 번 재시도합니다.
-- 기존 설정에 모드가 없으면 로컬 우선으로 동작합니다. 각 제공자에 설정한 언어와 목소리로 응답 전체를 합성합니다.
-- 설정 흐름에서 서로 다른 로컬 및 클라우드 TTS 제공자를 선택합니다. 해당 제공자들은 먼저 Home Assistant에 설정되어 있어야 합니다.
-- 클라우드 합성은 5초까지만 기다립니다. 제공자 미등록과 빈 오디오도 실패로 처리합니다. Hybrid는 로컬 합성에 별도 시간 제한을 적용하지 않습니다.
-- 제공자마다 언어와 목소리를 따로 고릅니다. 예를 들어 로컬은 `ko`, 클라우드는 `ko-KR`로 설정할 수 있습니다. 음성 목록이 없거나 목소리 선택을 비워 두면 제공자의 기본 목소리를 사용합니다.
-- 상세 디버그를 켜면 시스템 로그에 모드, 제공자, 소요 시간과 폴백 사유를 기록합니다. Hybrid의 상세 로그에는 발화 문구를 넣지 않습니다.
+## 설치
 
-Assist 파이프라인의 TTS 디버그에는 최상위 엔진과 입출력이 표시됩니다. Hybrid의 상세 라우팅은 시스템 로그에서 확인할 수 있습니다. Assist가 기존 합성 결과를 캐시에서 재생하면 Hybrid를 다시 호출하지 않으므로, 클라우드 복구 후에도 같은 응답의 로컬 음성이 잠시 재생될 수 있습니다.
+### HACS
 
-## 설치 및 설정
+[![HACS에서 저장소 열기](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=plplaaa2&repository=ha_hybrid_tts)
 
-1. 이 저장소를 HACS의 사용자 지정 저장소로 추가하고 `Hybrid TTS` 통합을 설치합니다.
-2. Home Assistant에서 먼저 로컬 TTS와 클라우드 TTS를 각각 설정합니다.
-3. `설정 > 기기 및 서비스 > 통합 추가`에서 `Hybrid TTS`를 추가합니다.
-4. 로컬 TTS 제공자, 클라우드 TTS 제공자, 우선 모드와 필요 시 상세 디버그를 선택합니다.
-5. 제공자별 언어와 목소리를 선택합니다. 기존 설치에서는 통합 메뉴의 **재구성**에서 설정할 수 있습니다.
+HACS에서 이 저장소를 사용자 지정 통합 저장소로 추가하고 **Hybrid TTS**를 설치한 뒤 Home Assistant를 재시작합니다. 개발 버전을 사용할 때는 HACS에서 `dev` 브랜치를 선택합니다.
 
-## 개발 참고
+### 수동 설치
 
-Home Assistant TTS entity와 미디어 소스 API를 이용합니다. 라우팅 API 기준은 Home Assistant Core 2026.11.0 공식 소스에서 확인했습니다.
+`custom_components/hybrid_tts` 폴더 전체를 Home Assistant의 `config/custom_components/`에 복사하고 재시작합니다.
 
-공통 설계는 [architecture.md](../architecture.md), API 확인 사항은 [compatibility.md](../compatibility.md), 작업 규칙은 [AGENTS.md](AGENTS.md)를 참조하세요.
+## 설정
 
-- `custom_components/hybrid_tts/`에는 설정 흐름, 통합 진입점, TTS 엔티티가 있습니다.
-- `tests/`에는 향후 설정 흐름 및 라우팅 동작 검증을 추가합니다.
+1. Home Assistant에 로컬 TTS와 클라우드 TTS를 각각 등록합니다.
+2. **설정 → 기기 및 서비스 → 통합 추가**에서 **Hybrid TTS**를 검색하여 추가합니다.
+3. 로컬과 클라우드 제공자, 우선 모드를 선택합니다.
+4. 각 제공자의 언어를 선택합니다. 목소리 목록이 있으면 원하는 목소리를 선택합니다.
+5. **설정 → 음성 도우미**에서 사용할 어시스턴트의 음성 합성 엔진으로 **Hybrid TTS**를 선택합니다.
+
+## TTS 옵션
+
+**설정 → 기기 및 서비스 → Hybrid TTS → 재구성**에서 변경합니다.
+
+| 항목 | 사용법 | 기본값 |
+| --- | --- | --- |
+| 로컬 TTS 제공자 | 등록된 로컬 음성 합성 엔진을 선택합니다. | 선택 필요 |
+| 클라우드 TTS 제공자 | 로컬과 다른 등록된 클라우드 엔진을 선택합니다. | 선택 필요 |
+| TTS 우선 모드 | 어떤 제공자로 먼저 합성할지 선택합니다. | 로컬 우선 |
+| 제공자별 언어 | 각 엔진에서 지원하는 언어를 따로 선택합니다. 예를 들어 로컬은 `ko`, 클라우드는 `ko-KR`로 설정할 수 있습니다. | 선택 필요 |
+| 제공자별 목소리 | 선택한 언어의 목소리 목록이 제공되면 골라 쓸 수 있습니다. | 엔진 기본 목소리 |
+| 상세 디버그 | 시스템 로그에 모드, 제공자, 소요 시간과 폴백 사유를 표시합니다. | 끔 |
+
+### 우선 모드 사용
+
+**로컬 우선**에서는 로컬로 먼저 합성하고 실패하면 클라우드로 한 번 재시도합니다. **클라우드 우선**에서는 클라우드로 먼저 합성하고 인터넷 단절이나 합성 실패 시 로컬로 한 번 재시도합니다. 재시도에는 해당 제공자에 설정한 언어와 목소리를 사용합니다.
+
+클라우드 합성은 최대 5초까지 기다립니다. 제공자 미등록과 빈 오디오도 실패로 처리합니다. Hybrid TTS는 로컬 합성에 별도 시간 제한을 두지 않습니다. Assist가 같은 응답의 캐시된 음성을 재생할 때는 Hybrid TTS가 다시 호출되지 않을 수 있습니다.
+
+인터넷이 끊겼을 때도 조명 제어나 기기 상태 조회 같은 로컬 명령을 음성으로 쓰려면 로컬 STT와 [Korea Smart Intent Agent](https://github.com/plplaaa2/smart_intent_agent)를 함께 설정할 수 있습니다.
+
+### 상세 디버그 사용
+
+**상세 디버그**를 켜고 음성 명령을 다시 실행한 뒤 **설정 → 시스템 → 로그**에서 Hybrid TTS의 기록을 확인합니다. Assist 실행 기록의 TTS 단계에는 최상위 엔진과 입출력이 표시되며, 내부 제공자와 폴백 사유는 시스템 로그에 표시됩니다.
+
+## 지원
+
+개발 변경 사항은 [변경 내역](changelog.jsonl)에서 확인할 수 있습니다.
+
+문제는 [GitHub Issues](https://github.com/plplaaa2/ha_hybrid_tts/issues)에 Home Assistant 버전과 재현 방법을 포함해 알려주세요. 공유하는 로그에서 토큰과 개인 정보는 제거해 주세요.
+
+[Ko-fi에서 프로젝트 후원하기](https://ko-fi.com/plplaaa2)
