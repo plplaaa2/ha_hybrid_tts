@@ -44,7 +44,7 @@ To change these options, open **Settings → Devices & services → the relevant
 
 The former fixed-response cache is no longer used. Existing files can be removed with **Clear Hybrid TTS cache** (`hybrid_tts.clear_cache`) in **Developer tools → Actions**. Home Assistant manages its own TTS cache separately.
 
-Assist TTS supports an adaptive cache with a configurable retention of 1–365 days (default 14). A single-sentence response is recorded on its first request and saved on the second request within the retention period. Reuse resets expiration to the current time plus the retention period. When the preferred cache is missing, the preferred provider is tried before the fallback cache and provider. If a fallback cache exists when the preferred provider recovers, the successful preferred audio is saved immediately. Multiple-sentence responses are not cached.
+Assist TTS supports an adaptive cache with a configurable retention of 1–60 days (default 14). A single-sentence response is recorded on its first request and saved on the second request within the retention period. Reuse resets expiration to the current time plus the retention period. When the preferred cache is missing, the preferred provider is tried before the fallback cache and provider. If a fallback cache exists when the preferred provider recovers, the successful preferred audio is saved immediately. Multiple-sentence responses are not cached.
 
 ### Priority modes
 

@@ -16,6 +16,7 @@ CONF_CLOUD_ENGINE = "cloud_engine"
 CONF_TTS_TYPE = "tts_type"
 CONF_ADAPTIVE_CACHE = "adaptive_cache"
 CONF_CACHE_DAYS = "cache_days"
+MAX_CACHE_DAYS = 60
 CONF_DEBUG = "debug"
 CONF_MODE = "mode"
 LOCAL_FIRST = "local_first"
@@ -134,6 +135,8 @@ class HybridTTSConfigFlow(ConfigFlow, domain=DOMAIN):
         errors: dict[str, str] = {}
         available = {choice["value"] for choice in choices}
         suggestions = dict(self._saved_settings if user_input is None else user_input)
+        if CONF_CACHE_DAYS in suggestions:
+            suggestions[CONF_CACHE_DAYS] = min(MAX_CACHE_DAYS, max(1, int(suggestions[CONF_CACHE_DAYS])))
         for engine_key, _, _ in PROVIDER_FIELDS:
             if suggestions.get(engine_key) not in available:
                 suggestions.pop(engine_key, None)
@@ -189,7 +192,7 @@ class HybridTTSConfigFlow(ConfigFlow, domain=DOMAIN):
         if self._tts_type == TTS_TYPE_ASSIST:
             fields[probatio.Required(CONF_ADAPTIVE_CACHE, default=True)] = selector.BooleanSelector()
             fields[probatio.Required(CONF_CACHE_DAYS, default=14)] = selector.NumberSelector(
-                selector.NumberSelectorConfig(min=1, max=365, step=1, mode=selector.NumberSelectorMode.BOX)
+                selector.NumberSelectorConfig(min=1, max=MAX_CACHE_DAYS, step=1, mode=selector.NumberSelectorMode.BOX)
             )
         data_schema = probatio.Schema(fields)
         return self.async_show_form(

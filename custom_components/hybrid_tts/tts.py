@@ -29,6 +29,7 @@ from .config_flow import (
     CONF_TTS_TYPE,
     DEFAULT_TTS_TYPE,
     LOCAL_FIRST,
+    MAX_CACHE_DAYS,
     PROVIDER_FIELDS,
     TTS_TYPE_ASSIST,
 )
@@ -148,7 +149,7 @@ class HybridTTSEntity(TextToSpeechEntity):
     async def _async_adaptive(self, message, language, options, primary, fallback, mode, started):
         """Prefer primary cached audio, then synthesis, then fallback cache and synthesis."""
         cache = self._entry.runtime_data
-        days = int(self._entry.data.get(CONF_CACHE_DAYS, 14))
+        days = min(MAX_CACHE_DAYS, max(1, int(self._entry.data.get(CONF_CACHE_DAYS, 14))))
         try:
             profiles = {engine: self._provider_settings(engine, language, options) for engine in (primary, fallback)}
             request_key = cache.key("request-v1", message, profiles)
