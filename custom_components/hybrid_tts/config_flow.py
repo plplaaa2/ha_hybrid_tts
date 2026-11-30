@@ -1,7 +1,7 @@
 """Configuration flow for selecting existing TTS providers."""
 
-# Summary: Select registered local/cloud engines and the debug switch.
-# Related files: __init__.py, tts.py, translations/ko.json.
+# Summary: Select one Hybrid TTS type and configure its shared providers.
+# Related files: __init__.py, tts.py, translations/en.json, translations/ko.json.
 
 from typing import Any
 
@@ -13,8 +13,10 @@ import probatio
 DOMAIN = "hybrid_tts"
 CONF_LOCAL_ENGINE = "local_engine"
 CONF_CLOUD_ENGINE = "cloud_engine"
+CONF_TTS_TYPE = "tts_type"
+CONF_ADAPTIVE_CACHE = "adaptive_cache"
+CONF_CACHE_DAYS = "cache_days"
 CONF_DEBUG = "debug"
-CONF_CACHE = "use_tts_cache"
 CONF_MODE = "mode"
 LOCAL_FIRST = "local_first"
 CLOUD_FIRST = "cloud_first"
@@ -22,6 +24,10 @@ CONF_LOCAL_LANGUAGE = "local_language"
 CONF_CLOUD_LANGUAGE = "cloud_language"
 CONF_LOCAL_VOICE = "local_voice"
 CONF_CLOUD_VOICE = "cloud_voice"
+TTS_TYPE_GENERAL = "general"
+TTS_TYPE_ASSIST = "assist"
+DEFAULT_TTS_TYPE = TTS_TYPE_GENERAL
+TTS_TYPES = (TTS_TYPE_GENERAL, TTS_TYPE_ASSIST)
 
 PROVIDER_FIELDS = (
     (CONF_LOCAL_ENGINE, CONF_LOCAL_LANGUAGE, CONF_LOCAL_VOICE),
@@ -66,12 +72,61 @@ class HybridTTSConfigFlow(ConfigFlow, domain=DOMAIN):
 
     async def async_step_reconfigure(self, user_input=None):
         """Select providers again for an existing entry."""
+        self._tts_type = self._get_reconfigure_entry().data.get(
+            CONF_TTS_TYPE, DEFAULT_TTS_TYPE
+        )
         return await self.async_step_user(user_input)
+
+    def _is_type_configured(self, tts_type: str) -> bool:
+        """Return whether another config entry already uses this TTS type."""
+        current_entry_id = (
+            self._get_reconfigure_entry().entry_id
+            if self.source == "reconfigure"
+            else None
+        )
+        return any(
+            entry.entry_id != current_entry_id
+            and entry.data.get(CONF_TTS_TYPE, DEFAULT_TTS_TYPE) == tts_type
+            for entry in self.hass.config_entries.async_entries(DOMAIN)
+        )
+
+    async def async_step_type(self, user_input=None):
+        """Choose the general or Assist-specific TTS entity."""
+        if user_input is not None:
+            tts_type = user_input[CONF_TTS_TYPE]
+            if tts_type not in TTS_TYPES:
+                return self.async_abort(reason="already_configured")
+            if self._is_type_configured(tts_type):
+                return self.async_abort(reason="already_configured")
+            self._tts_type = tts_type
+            return await self.async_step_user()
+
+        available_types = [
+            tts_type for tts_type in TTS_TYPES if not self._is_type_configured(tts_type)
+        ]
+        if not available_types:
+            return self.async_abort(reason="already_configured")
+        return self.async_show_form(
+            step_id="type",
+            data_schema=probatio.Schema(
+                {
+                    probatio.Required(CONF_TTS_TYPE): selector.SelectSelector(
+                        selector.SelectSelectorConfig(
+                            options=available_types,
+                            translation_key="tts_type",
+                        )
+                    )
+                }
+            ),
+        )
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> Any:
         """Ask for both TTS engines and optional detailed diagnostics."""
+        if self.source != "reconfigure" and not hasattr(self, "_tts_type"):
+            return await self.async_step_type()
+
         choices = _available_engines(self.hass)
         if not choices:
             return self.async_abort(reason="no_tts_engines")
@@ -101,8 +156,7 @@ class HybridTTSConfigFlow(ConfigFlow, domain=DOMAIN):
                 self._settings = dict(user_input)
                 return await self.async_step_languages()
 
-        data_schema = probatio.Schema(
-            {
+        fields = {
                 probatio.Required(CONF_LOCAL_ENGINE): selector.SelectSelector(
                     selector.SelectSelectorConfig(
                         options=choices,
@@ -118,7 +172,6 @@ class HybridTTSConfigFlow(ConfigFlow, domain=DOMAIN):
                 probatio.Required(CONF_DEBUG, default=False): (
                     selector.BooleanSelector()
                 ),
-                probatio.Required(CONF_CACHE, default=False): selector.BooleanSelector(),
                 probatio.Required(
                     CONF_MODE,
                     default=(
@@ -133,7 +186,12 @@ class HybridTTSConfigFlow(ConfigFlow, domain=DOMAIN):
                     )
                 ),
             }
-        )
+        if self._tts_type == TTS_TYPE_ASSIST:
+            fields[probatio.Required(CONF_ADAPTIVE_CACHE, default=True)] = selector.BooleanSelector()
+            fields[probatio.Required(CONF_CACHE_DAYS, default=14)] = selector.NumberSelector(
+                selector.NumberSelectorConfig(min=1, max=365, step=1, mode=selector.NumberSelectorMode.BOX)
+            )
+        data_schema = probatio.Schema(fields)
         return self.async_show_form(
             step_id="user",
             data_schema=self.add_suggested_values_to_schema(data_schema, suggestions),
@@ -217,10 +275,19 @@ class HybridTTSConfigFlow(ConfigFlow, domain=DOMAIN):
         if not errors and (user_input is not None or not fields):
             self._settings.update(user_input or {})
             if self.source == "reconfigure":
+                self._settings[CONF_TTS_TYPE] = self._tts_type
                 return self.async_update_reload_and_abort(
                     self._get_reconfigure_entry(), data=self._settings
                 )
-            return self.async_create_entry(title="Hybrid TTS", data=self._settings)
+            if self._is_type_configured(self._tts_type):
+                return self.async_abort(reason="already_configured")
+            self._settings[CONF_TTS_TYPE] = self._tts_type
+            title = (
+                "Hybrid TTS Assist"
+                if self._tts_type == TTS_TYPE_ASSIST
+                else "Hybrid TTS"
+            )
+            return self.async_create_entry(title=title, data=self._settings)
         return self.async_show_form(
             step_id="voices",
             data_schema=self.add_suggested_values_to_schema(

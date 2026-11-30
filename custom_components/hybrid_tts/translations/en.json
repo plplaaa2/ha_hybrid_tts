@@ -5,6 +5,12 @@
         "local_first": "Local first",
         "cloud_first": "Cloud first"
       }
+    },
+    "tts_type": {
+      "options": {
+        "general": "General TTS",
+        "assist": "Assist TTS"
+      }
     }
   },
   "services": {
@@ -21,6 +27,13 @@
   },
   "config": {
     "step": {
+      "type": {
+        "title": "Choose a TTS type",
+        "description": "You can configure one general TTS entity and one Assist TTS entity.",
+        "data": {
+          "tts_type": "TTS type"
+        }
+      },
       "user": {
         "title": "Configure Hybrid TTS",
         "description": "If the preferred provider fails, the other provider synthesizes the full response.",
@@ -29,7 +42,8 @@
           "cloud_engine": "Cloud TTS provider",
           "debug": "Detailed debugging",
           "mode": "TTS priority",
-          "use_tts_cache": "Use TTS cache"
+          "adaptive_cache": "Enable Assist adaptive cache",
+          "cache_days": "Cache retention (days)"
         }
       },
       "languages": {
@@ -56,6 +70,7 @@
     },
     "abort": {
       "no_tts_engines": "No TTS providers are registered. Set up TTS in Home Assistant first.",
+      "already_configured": "Each TTS type can only be configured once.",
       "provider_unavailable": "The selected TTS provider is not currently registered.",
       "no_languages": "The selected TTS provider no longer supports this language."
     }

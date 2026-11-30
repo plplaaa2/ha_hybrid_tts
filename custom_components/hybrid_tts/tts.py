@@ -1,10 +1,11 @@
 """TTS entity that routes complete responses to configured providers."""
 
-# Summary: Route through the preferred provider and try the alternative on failure.
-# Related files: cache.py, config_flow.py, __init__.py.
+# Summary: Route complete responses through preferred and fallback providers.
+# Related files: config_flow.py, __init__.py, translations/en.json, translations/ko.json.
 
-from asyncio import timeout
+from asyncio import Lock, timeout
 import logging
+import re
 from time import monotonic
 from typing import Any
 
@@ -17,15 +18,19 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .config_flow import (
     CLOUD_FIRST,
-    CONF_CACHE,
+    CONF_ADAPTIVE_CACHE,
+    CONF_CACHE_DAYS,
     CONF_CLOUD_ENGINE,
     CONF_CLOUD_LANGUAGE,
     CONF_DEBUG,
     CONF_LOCAL_ENGINE,
     CONF_LOCAL_LANGUAGE,
     CONF_MODE,
+    CONF_TTS_TYPE,
+    DEFAULT_TTS_TYPE,
     LOCAL_FIRST,
     PROVIDER_FIELDS,
+    TTS_TYPE_ASSIST,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -91,6 +96,12 @@ class HybridTTSEntity(TextToSpeechEntity):
     ) -> None:
         """Initialize the proxy entity."""
         self._entry = entry
+        self._adaptive_lock = Lock()
+        self._attr_name = (
+            "Hybrid TTS Assist"
+            if entry.data.get(CONF_TTS_TYPE, DEFAULT_TTS_TYPE) == TTS_TYPE_ASSIST
+            else "Hybrid TTS"
+        )
         self._attr_unique_id = entry.entry_id
         self._attr_supported_languages = languages
         self._attr_supported_options = options
@@ -105,40 +116,17 @@ class HybridTTSEntity(TextToSpeechEntity):
         cloud = self._entry.data[CONF_CLOUD_ENGINE]
         mode = self._entry.data.get(CONF_MODE, LOCAL_FIRST)
         primary, fallback = (cloud, local) if mode == CLOUD_FIRST else (local, cloud)
-        cache = self._entry.runtime_data
-        generation = cache.generation
-        keys = {}
-        if self._entry.data.get(CONF_CACHE, False) and message.rstrip().endswith(
-            ("켰습니다.", "껐습니다.")
-        ):
-            profiles = {
-                engine: self._provider_settings(engine, language, options)
-                for engine in (local, cloud)
-            }
-            try:
-                keys = {
-                    engine: cache.key(message, engine, profiles)
-                    for engine in (primary, fallback)
-                }
-            except (TypeError, ValueError):
-                _LOGGER.warning("Hybrid TTS could not encode the audio cache key")
-            for engine, key in keys.items():
-                try:
-                    cached = await cache.async_read(key)
-                except OSError as err:
-                    _LOGGER.warning("Hybrid TTS cache read failed (%s)", type(err).__name__)
-                    continue
-                if cached is not None:
-                    self._debug_route(mode, engine, started, "cache_hit")
-                    return cached
-
+        if (self._entry.data.get(CONF_TTS_TYPE, DEFAULT_TTS_TYPE) == TTS_TYPE_ASSIST
+            and self._entry.data.get(CONF_ADAPTIVE_CACHE, True)
+            and self._is_single_sentence(message)):
+            async with self._adaptive_lock:
+                return await self._async_adaptive(message, language, options, primary, fallback, mode, started)
         try:
             audio = await self._async_try_provider(primary, message, language, options)
         except Exception as err:
             fallback_reason = type(err).__name__
         else:
             self._debug_route(mode, primary, started)
-            await self._async_store_audio(keys.get(primary), audio, generation)
             return audio
 
         try:
@@ -147,19 +135,63 @@ class HybridTTSEntity(TextToSpeechEntity):
             self._debug_route(mode, fallback, started, fallback_reason, type(err).__name__)
             raise
         self._debug_route(mode, fallback, started, fallback_reason)
-        await self._async_store_audio(keys.get(fallback), audio, generation)
         return audio
 
-    async def _async_store_audio(
-        self, key: str | None, audio: tuple[str, bytes], generation: int
-    ) -> None:
-        """Keep synthesis usable when the persistent cache cannot be written."""
-        if key is None:
-            return
+    @staticmethod
+    def _is_single_sentence(message: str) -> bool:
+        """Accept one nonempty sentence, including text without punctuation."""
+        text = message.strip()
+        if not text or "\n" in text:
+            return False
+        return not re.search(r"[.!?。！？]+\s*\S", text)
+
+    async def _async_adaptive(self, message, language, options, primary, fallback, mode, started):
+        """Prefer primary cached audio, then synthesis, then fallback cache and synthesis."""
+        cache = self._entry.runtime_data
+        days = int(self._entry.data.get(CONF_CACHE_DAYS, 14))
         try:
-            await self._entry.runtime_data.async_write(key, audio, generation)
-        except OSError as err:
-            _LOGGER.warning("Hybrid TTS cache write failed (%s)", type(err).__name__)
+            profiles = {engine: self._provider_settings(engine, language, options) for engine in (primary, fallback)}
+            request_key = cache.key("request-v1", message, profiles)
+            keys = {engine: cache.key("adaptive-v1", message, engine, profiles[engine]) for engine in (primary, fallback)}
+        except (TypeError, ValueError):
+            try:
+                return await self._async_try_provider(primary, message, language, options)
+            except Exception:
+                return await self._async_try_provider(fallback, message, language, options)
+        generation = cache.generation
+        try:
+            cached = await cache.async_adaptive_read(keys[primary], days)
+        except OSError:
+            cached = None
+        if cached:
+            self._debug_route(mode, primary, started, "cache_hit")
+            return cached
+        try:
+            audio = await self._async_try_provider(primary, message, language, options)
+        except Exception as err:
+            reason = type(err).__name__
+        else:
+            try:
+                fallback_cached = await cache.async_adaptive_read(keys[fallback], days, False)
+                await cache.async_record(request_key, keys[primary], audio, days, bool(fallback_cached), generation)
+            except OSError:
+                _LOGGER.warning("Hybrid TTS adaptive cache write failed")
+            self._debug_route(mode, primary, started)
+            return audio
+        try:
+            cached = await cache.async_adaptive_read(keys[fallback], days)
+        except OSError:
+            cached = None
+        if cached:
+            self._debug_route(mode, fallback, started, "cache_hit")
+            return cached
+        audio = await self._async_try_provider(fallback, message, language, options)
+        try:
+            await cache.async_record(request_key, keys[fallback], audio, days, False, generation)
+        except OSError:
+            _LOGGER.warning("Hybrid TTS adaptive cache write failed")
+        self._debug_route(mode, fallback, started, reason)
+        return audio
 
     async def _async_try_provider(
         self, engine: str, message: str, language: str, options: dict[str, Any]

@@ -4,15 +4,20 @@
 # Related files: cache.py, config_flow.py, services.yaml, tts.py.
 
 import probatio
+from datetime import timedelta
+import logging
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.service import async_register_admin_service
+from homeassistant.helpers.event import async_track_time_interval
 
 from .cache import AudioCache
 from .config_flow import DOMAIN
+
+_LOGGER = logging.getLogger(__name__)
 
 
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
@@ -40,6 +45,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up the Hybrid TTS entity for a config entry."""
     if not isinstance(getattr(entry, "runtime_data", None), AudioCache):
         entry.runtime_data = AudioCache(hass, entry.entry_id)
+    async def cleanup(_now):
+        try:
+            await entry.runtime_data.async_cleanup()
+        except OSError:
+            _LOGGER.warning("Hybrid TTS cache cleanup failed")
+
+    await cleanup(None)
+    entry.async_on_unload(async_track_time_interval(hass, cleanup, timedelta(hours=24)))
     await hass.config_entries.async_forward_entry_setups(entry, [Platform.TTS])
     return True
 
