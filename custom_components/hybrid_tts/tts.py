@@ -1,10 +1,11 @@
 """TTS entity that routes complete responses to configured providers."""
 
-# Summary: Route through the preferred provider and try the alternative on failure.
-# Related files: config_flow.py, __init__.py, translations/ko.json.
+# Summary: Route complete responses through preferred and fallback providers.
+# Related files: config_flow.py, __init__.py, translations/en.json, translations/ko.json.
 
-from asyncio import timeout
+from asyncio import Lock, timeout
 import logging
+import re
 from time import monotonic
 from typing import Any
 
@@ -17,14 +18,20 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .config_flow import (
     CLOUD_FIRST,
+    CONF_ADAPTIVE_CACHE,
+    CONF_CACHE_DAYS,
     CONF_CLOUD_ENGINE,
     CONF_CLOUD_LANGUAGE,
     CONF_DEBUG,
     CONF_LOCAL_ENGINE,
     CONF_LOCAL_LANGUAGE,
     CONF_MODE,
+    CONF_TTS_TYPE,
+    DEFAULT_TTS_TYPE,
     LOCAL_FIRST,
+    MAX_CACHE_DAYS,
     PROVIDER_FIELDS,
+    TTS_TYPE_ASSIST,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -90,6 +97,12 @@ class HybridTTSEntity(TextToSpeechEntity):
     ) -> None:
         """Initialize the proxy entity."""
         self._entry = entry
+        self._adaptive_lock = Lock()
+        self._attr_name = (
+            "Hybrid TTS Assist"
+            if entry.data.get(CONF_TTS_TYPE, DEFAULT_TTS_TYPE) == TTS_TYPE_ASSIST
+            else "Hybrid TTS"
+        )
         self._attr_unique_id = entry.entry_id
         self._attr_supported_languages = languages
         self._attr_supported_options = options
@@ -104,7 +117,11 @@ class HybridTTSEntity(TextToSpeechEntity):
         cloud = self._entry.data[CONF_CLOUD_ENGINE]
         mode = self._entry.data.get(CONF_MODE, LOCAL_FIRST)
         primary, fallback = (cloud, local) if mode == CLOUD_FIRST else (local, cloud)
-
+        if (self._entry.data.get(CONF_TTS_TYPE, DEFAULT_TTS_TYPE) == TTS_TYPE_ASSIST
+            and self._entry.data.get(CONF_ADAPTIVE_CACHE, True)
+            and self._is_single_sentence(message)):
+            async with self._adaptive_lock:
+                return await self._async_adaptive(message, language, options, primary, fallback, mode, started)
         try:
             audio = await self._async_try_provider(primary, message, language, options)
         except Exception as err:
@@ -121,6 +138,62 @@ class HybridTTSEntity(TextToSpeechEntity):
         self._debug_route(mode, fallback, started, fallback_reason)
         return audio
 
+    @staticmethod
+    def _is_single_sentence(message: str) -> bool:
+        """Accept one nonempty sentence, including text without punctuation."""
+        text = message.strip()
+        if not text or "\n" in text:
+            return False
+        return not re.search(r"[.!?。！？]+\s*\S", text)
+
+    async def _async_adaptive(self, message, language, options, primary, fallback, mode, started):
+        """Prefer primary cached audio, then synthesis, then fallback cache and synthesis."""
+        cache = self._entry.runtime_data
+        days = min(MAX_CACHE_DAYS, max(1, int(self._entry.data.get(CONF_CACHE_DAYS, 14))))
+        try:
+            profiles = {engine: self._provider_settings(engine, language, options) for engine in (primary, fallback)}
+            request_key = cache.key("request-v1", message, profiles)
+            keys = {engine: cache.key("adaptive-v1", message, engine, profiles[engine]) for engine in (primary, fallback)}
+        except (TypeError, ValueError):
+            try:
+                return await self._async_try_provider(primary, message, language, options)
+            except Exception:
+                return await self._async_try_provider(fallback, message, language, options)
+        generation = cache.generation
+        try:
+            cached = await cache.async_adaptive_read(keys[primary], days)
+        except OSError:
+            cached = None
+        if cached:
+            self._debug_route(mode, primary, started, "cache_hit")
+            return cached
+        try:
+            audio = await self._async_try_provider(primary, message, language, options)
+        except Exception as err:
+            reason = type(err).__name__
+        else:
+            try:
+                fallback_cached = await cache.async_adaptive_read(keys[fallback], days, False)
+                await cache.async_record(request_key, keys[primary], audio, days, bool(fallback_cached), generation)
+            except OSError:
+                _LOGGER.warning("Hybrid TTS adaptive cache write failed")
+            self._debug_route(mode, primary, started)
+            return audio
+        try:
+            cached = await cache.async_adaptive_read(keys[fallback], days)
+        except OSError:
+            cached = None
+        if cached:
+            self._debug_route(mode, fallback, started, "cache_hit")
+            return cached
+        audio = await self._async_try_provider(fallback, message, language, options)
+        try:
+            await cache.async_record(request_key, keys[fallback], audio, days, False, generation)
+        except OSError:
+            _LOGGER.warning("Hybrid TTS adaptive cache write failed")
+        self._debug_route(mode, fallback, started, reason)
+        return audio
+
     async def _async_try_provider(
         self, engine: str, message: str, language: str, options: dict[str, Any]
     ) -> tuple[str, bytes]:
@@ -130,14 +203,13 @@ class HybridTTSEntity(TextToSpeechEntity):
                 return await self._async_synthesize(engine, message, language, options)
         return await self._async_synthesize(engine, message, language, options)
 
-    async def _async_synthesize(
+    def _provider_settings(
         self,
         engine: str,
-        message: str,
         language: str,
         options: dict[str, Any],
-    ) -> tuple[str, bytes]:
-        """Use Home Assistant's TTS media source API for the selected engine."""
+    ) -> tuple[str, dict[str, Any]]:
+        """Resolve the same provider settings for synthesis and cache keys."""
         for engine_key, language_key, voice_key in PROVIDER_FIELDS:
             if engine == self._entry.data[engine_key]:
                 if configured_language := self._entry.data.get(language_key):
@@ -147,6 +219,17 @@ class HybridTTSEntity(TextToSpeechEntity):
                     if voice := self._entry.data.get(voice_key):
                         options["voice"] = voice
                 break
+        return language, options
+
+    async def _async_synthesize(
+        self,
+        engine: str,
+        message: str,
+        language: str,
+        options: dict[str, Any],
+    ) -> tuple[str, bytes]:
+        """Use Home Assistant's TTS media source API for the selected engine."""
+        language, options = self._provider_settings(engine, language, options)
         media_source_id = tts.generate_media_source_id(
             self.hass,
             message=message,

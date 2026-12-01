@@ -3,10 +3,10 @@
 English | [한국어](README.ko.md)
 
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg?style=for-the-badge)](https://github.com/hacs/integration)
-![version](https://img.shields.io/badge/version-v0.1.0-blue.svg?style=for-the-badge)
+![version](https://img.shields.io/badge/version-v1.0.0-blue.svg?style=for-the-badge)
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20Me-F16061?style=for-the-badge&logo=ko-fi)](https://ko-fi.com/plplaaa2)
 
-Hybrid TTS connects your existing local and cloud text-to-speech providers as a single engine for Home Assistant Assist. If the preferred provider fails, the other provider synthesizes the entire response.
+Hybrid TTS connects your existing local and cloud text-to-speech providers and exposes separate general and Assist TTS entities. If the preferred provider fails, the other provider synthesizes the entire response.
 
 ## Installation
 
@@ -22,15 +22,18 @@ Copy the entire `custom_components/hybrid_tts` folder into `config/custom_compon
 
 ## Setup
 
+**Upgrade notice:** After updating, an existing Hybrid TTS integration may appear unavailable. If this happens, reload it from **Settings → Devices & services → Hybrid TTS**. Add the Assist TTS configuration separately and select it in your Assist pipeline.
+
 1. Set up a local TTS provider and a cloud TTS provider in Home Assistant.
-2. Open **Settings → Devices & services → Add integration** and add **Hybrid TTS**.
-3. Select the local and cloud providers and choose which provider to try first.
-4. Select a language for each provider. Choose a voice if the provider lists voices for that language.
-5. Open **Settings → Voice assistants** and select **Hybrid TTS** as the text-to-speech engine for your assistant.
+2. Open **Settings → Devices & services → Add integration**, add **Hybrid TTS**, and choose **General TTS** or **Assist TTS**.
+3. Repeat setup to add the other type. Home Assistant allows one entity of each type; an existing configuration without a saved type counts as General TTS.
+4. Select the local and cloud providers and choose which provider to try first.
+5. Select a language for each provider. Choose a voice if the provider lists voices for that language.
+6. Open **Settings → Voice assistants** and select **Hybrid TTS Assist** as the text-to-speech engine for your assistant. Use **Hybrid TTS** for general TTS calls.
 
 ## TTS options
 
-To change these options, open **Settings → Devices & services → Hybrid TTS → Reconfigure**.
+To change these options, open **Settings → Devices & services → the relevant Hybrid TTS entry → Reconfigure**. Reconfiguration keeps the selected entity type.
 
 | Option | How to use it | Default |
 | --- | --- | --- |
@@ -40,6 +43,10 @@ To change these options, open **Settings → Devices & services → Hybrid TTS �
 | Language per provider | Select a language supported by each engine. For example, the local engine can use `ko` while the cloud engine uses `ko-KR`. | Required |
 | Voice per provider | Pick a voice if the provider lists voices for the selected language. | Provider default |
 | Detailed debugging | Log the selected mode, provider, elapsed time, and fallback reason. | Off |
+
+The former fixed-response cache is no longer used. Existing files can be removed with **Clear Hybrid TTS cache** (`hybrid_tts.clear_cache`) in **Developer tools → Actions**. Home Assistant manages its own TTS cache separately.
+
+Assist TTS supports an adaptive cache with a configurable retention of 1–60 days (default 14). A single-sentence response is recorded on its first request and saved on the second request within the retention period. Reuse resets expiration to the current time plus the retention period. When the preferred cache is missing, the preferred provider is tried before the fallback cache and provider. If a fallback cache exists when the preferred provider recovers, the successful preferred audio is saved immediately. Multiple-sentence responses are not cached.
 
 ### Priority modes
 
