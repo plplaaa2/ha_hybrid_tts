@@ -14,7 +14,7 @@ Home Assistant에 등록된 로컬과 클라우드 TTS를 연결하고 일반 TT
 
 [![Open your Home Assistant instance and open a repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=plplaaa2&repository=ha_hybrid_tts&category=integration)
 
-HACS에서 이 저장소를 사용자 지정 통합 저장소로 추가하고 **Hybrid TTS**를 설치한 뒤 Home Assistant를 재시작합니다. 개발 버전을 사용할 때는 HACS에서 `dev` 브랜치를 선택합니다.
+HACS에서 이 저장소를 사용자 지정 통합 저장소로 추가하고 **Hybrid TTS**를 설치한 뒤 Home Assistant를 재시작합니다.
 
 ### 수동 설치
 
