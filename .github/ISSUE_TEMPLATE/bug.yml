@@ -1,0 +1,38 @@
+name: Bug report
+description: Report a problem with Hybrid TTS.
+title: "[Bug] "
+body:
+  - type: input
+    id: ha_version
+    attributes:
+      label: Home Assistant version
+      placeholder: "2026.11.0"
+    validations:
+      required: true
+  - type: input
+    id: integration_version
+    attributes:
+      label: Hybrid TTS version
+      placeholder: "1.0.0"
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened?
+      description: Describe the actual behavior and what you expected.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: Describe the steps and relevant TTS settings or providers.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs and additional context
+      description: Remove tokens, personal information, and private speech content before sharing logs. Include provider names and Assist or cache settings if relevant.
+      render: text
