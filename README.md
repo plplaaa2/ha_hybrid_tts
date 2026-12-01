@@ -14,7 +14,7 @@ Hybrid TTS connects your existing local and cloud text-to-speech providers and e
 
 [![Open this repository in the Home Assistant Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=plplaaa2&repository=ha_hybrid_tts&category=integration)
 
-Add this repository to HACS as a custom integration repository, install **Hybrid TTS**, and restart Home Assistant. To install the development version, select the `dev` branch in HACS.
+Add this repository to HACS as a custom integration repository, install **Hybrid TTS**, and restart Home Assistant.
 
 ### Manual installation
 
