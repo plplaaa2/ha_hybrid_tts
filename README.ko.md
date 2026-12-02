@@ -3,7 +3,7 @@
 [English](README.md) | 한국어
 
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg?style=for-the-badge)](https://github.com/hacs/integration)
-![version](https://img.shields.io/badge/version-v1.0.0-blue.svg?style=for-the-badge)
+![version](https://img.shields.io/badge/version-v1.0.1-blue.svg?style=for-the-badge)
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20Me-F16061?style=for-the-badge&logo=ko-fi)](https://ko-fi.com/plplaaa2)
 
 Home Assistant에 등록된 로컬과 클라우드 TTS를 연결하고 일반 TTS와 Assist TTS 엔티티를 각각 제공합니다. 우선 제공자가 실패하면 다른 제공자가 응답 전체를 합성합니다.
@@ -21,8 +21,6 @@ HACS에서 이 저장소를 사용자 지정 통합 저장소로 추가하고 **
 `custom_components/hybrid_tts` 폴더 전체를 Home Assistant의 `config/custom_components/`에 복사하고 재시작합니다.
 
 ## 설정
-
-**업데이트 주의 사항:** 업데이트 후 기존 Hybrid TTS가 비활성 상태로 표시될 수 있습니다. 이 경우 **설정 → 기기 및 서비스 → Hybrid TTS**에서 다시 불러오기를 실행하세요. Assist 전용 TTS는 별도로 추가한 뒤 Assist 파이프라인에서 선택합니다.
 
 1. Home Assistant에 로컬 TTS와 클라우드 TTS를 각각 등록합니다.
 2. **설정 → 기기 및 서비스 → 통합 추가**에서 **Hybrid TTS**를 검색하여 추가한 뒤 **일반 TTS** 또는 **Assist TTS**를 선택합니다.
