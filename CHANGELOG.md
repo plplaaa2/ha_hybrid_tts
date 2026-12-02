@@ -1,10 +1,12 @@
 # Changelog
 
+## 1.0.1
+
+### Fixed
+
+- Retry Hybrid TTS setup when the local TTS provider or its supported languages are not ready at startup.
+
 ## 1.0.0
-
-### Upgrade notice
-
-After updating, an existing Hybrid TTS integration may appear unavailable. If this happens, reload it under **Settings → Devices & services → Hybrid TTS**. The existing configuration continues as general TTS. Add Assist TTS separately and select it in your Assist pipeline.
 
 ### Changes
 

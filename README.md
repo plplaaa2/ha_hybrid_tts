@@ -3,7 +3,7 @@
 English | [한국어](README.ko.md)
 
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg?style=for-the-badge)](https://github.com/hacs/integration)
-![version](https://img.shields.io/badge/version-v1.0.0-blue.svg?style=for-the-badge)
+![version](https://img.shields.io/badge/version-v1.0.1-blue.svg?style=for-the-badge)
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20Me-F16061?style=for-the-badge&logo=ko-fi)](https://ko-fi.com/plplaaa2)
 
 Hybrid TTS connects your existing local and cloud text-to-speech providers and exposes separate general and Assist TTS entities. If the preferred provider fails, the other provider synthesizes the entire response.
@@ -21,8 +21,6 @@ Add this repository to HACS as a custom integration repository, install **Hybrid
 Copy the entire `custom_components/hybrid_tts` folder into `config/custom_components/` and restart Home Assistant.
 
 ## Setup
-
-**Upgrade notice:** After updating, an existing Hybrid TTS integration may appear unavailable. If this happens, reload it from **Settings → Devices & services → Hybrid TTS**. Add the Assist TTS configuration separately and select it in your Assist pipeline.
 
 1. Set up a local TTS provider and a cloud TTS provider in Home Assistant.
 2. Open **Settings → Devices & services → Add integration**, add **Hybrid TTS**, and choose **General TTS** or **Assist TTS**.

@@ -1,6 +1,6 @@
 """Home Assistant integration entry point for Hybrid TTS."""
 
-# Summary: Set up TTS entities and register the persistent cache clearing action.
+# Summary: Validate TTS readiness before platform setup and manage the cache action.
 # Related files: cache.py, config_flow.py, services.yaml, tts.py.
 
 import probatio
@@ -8,14 +8,15 @@ from datetime import timedelta
 import logging
 
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.components import tts
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.exceptions import ConfigEntryNotReady, ServiceValidationError
 from homeassistant.helpers.service import async_register_admin_service
 from homeassistant.helpers.event import async_track_time_interval
 
 from .cache import AudioCache
-from .config_flow import DOMAIN
+from .config_flow import CONF_LOCAL_ENGINE, DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -43,8 +44,16 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up the Hybrid TTS entity for a config entry."""
+    local_provider = tts.get_engine_instance(hass, entry.data[CONF_LOCAL_ENGINE])
+    if local_provider is None:
+        raise ConfigEntryNotReady("The configured local TTS provider is not available")
+    languages = list(local_provider.supported_languages or [])
+    if not languages:
+        raise ConfigEntryNotReady("Configured TTS providers do not expose languages")
     if not isinstance(getattr(entry, "runtime_data", None), AudioCache):
         entry.runtime_data = AudioCache(hass, entry.entry_id)
+    entry.runtime_data.local_provider = local_provider
+    entry.runtime_data.local_languages = languages
     async def cleanup(_now):
         try:
             await entry.runtime_data.async_cleanup()

@@ -1,6 +1,6 @@
 """TTS entity that routes complete responses to configured providers."""
 
-# Summary: Route complete responses through preferred and fallback providers.
+# Summary: Set up TTS from the validated provider snapshot and route responses.
 # Related files: config_flow.py, __init__.py, translations/en.json, translations/ko.json.
 
 from asyncio import Lock, timeout
@@ -13,7 +13,7 @@ from homeassistant.components import tts
 from homeassistant.components.tts import TextToSpeechEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .config_flow import (
@@ -44,17 +44,12 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up the configured Hybrid TTS entity."""
-    local_engine = entry.data[CONF_LOCAL_ENGINE]
     cloud_engine = entry.data[CONF_CLOUD_ENGINE]
-    local_provider = tts.get_engine_instance(hass, local_engine)
+    local_provider = entry.runtime_data.local_provider
     cloud_provider = tts.get_engine_instance(hass, cloud_engine)
-    if local_provider is None:
-        raise ConfigEntryNotReady("The configured local TTS provider is not available")
 
-    languages = set(local_provider.supported_languages or [])
+    languages = set(entry.runtime_data.local_languages)
     options = set(local_provider.supported_options or [])
-    if not languages:
-        raise ConfigEntryNotReady("Configured TTS providers do not expose languages")
     if cloud_provider is not None:
         common_languages = languages.intersection(cloud_provider.supported_languages or [])
         if common_languages:
