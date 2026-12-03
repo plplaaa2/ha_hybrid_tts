@@ -3,7 +3,7 @@
 English | [한국어](README.ko.md)
 
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg?style=for-the-badge)](https://github.com/hacs/integration)
-![version](https://img.shields.io/badge/version-v1.0.1-blue.svg?style=for-the-badge)
+![version](https://img.shields.io/badge/version-v1.0.2-blue.svg?style=for-the-badge)
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20Me-F16061?style=for-the-badge&logo=ko-fi)](https://ko-fi.com/plplaaa2)
 
 Hybrid TTS connects your existing local and cloud text-to-speech providers and exposes separate general and Assist TTS entities. If the preferred provider fails, the other provider synthesizes the entire response.
