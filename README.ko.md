@@ -3,7 +3,7 @@
 [English](README.md) | 한국어
 
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg?style=for-the-badge)](https://github.com/hacs/integration)
-![version](https://img.shields.io/badge/version-v1.0.1-blue.svg?style=for-the-badge)
+![version](https://img.shields.io/badge/version-v1.0.2-blue.svg?style=for-the-badge)
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20Me-F16061?style=for-the-badge&logo=ko-fi)](https://ko-fi.com/plplaaa2)
 
 Home Assistant에 등록된 로컬과 클라우드 TTS를 연결하고 일반 TTS와 Assist TTS 엔티티를 각각 제공합니다. 우선 제공자가 실패하면 다른 제공자가 응답 전체를 합성합니다.

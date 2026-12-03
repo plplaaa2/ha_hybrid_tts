@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.2
+
+### Fixed
+
+- Fix a TTS module name collision that could prevent Hybrid TTS entries from setting up.
+
 ## 1.0.1
 
 ### Fixed
