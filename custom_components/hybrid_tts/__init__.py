@@ -8,7 +8,7 @@ from datetime import timedelta
 import logging
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.components import tts
+from homeassistant.components import tts as ha_tts
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import ConfigEntryNotReady, ServiceValidationError
@@ -44,7 +44,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up the Hybrid TTS entity for a config entry."""
-    local_provider = tts.get_engine_instance(hass, entry.data[CONF_LOCAL_ENGINE])
+    local_provider = ha_tts.get_engine_instance(hass, entry.data[CONF_LOCAL_ENGINE])
     if local_provider is None:
         raise ConfigEntryNotReady("The configured local TTS provider is not available")
     languages = list(local_provider.supported_languages or [])
