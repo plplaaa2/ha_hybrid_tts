@@ -1,0 +1,118 @@
+"""Exercise setup and routing with simulated Home Assistant providers."""
+
+# Summary: Verify setup, failure, and recovery without external TTS services.
+# Related files: custom_components/hybrid_tts/__init__.py, tts.py.
+
+import ast
+import asyncio
+from pathlib import Path
+from types import SimpleNamespace
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1] / "custom_components" / "hybrid_tts"
+
+
+def load_definitions(path, names, namespace):
+    """Load the actual integration definitions with isolated HA dependencies."""
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    tree.body = [node for node in tree.body if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and node.name in names]
+    code = compile(ast.fix_missing_locations(tree), str(path), "exec", flags=__import__("__future__").annotations.compiler_flag)
+    exec(code, namespace)
+
+
+class NotReady(Exception):
+    pass
+
+
+class FakeCache:
+    def __init__(self, hass, entry_id):
+        pass
+
+    async def async_cleanup(self):
+        pass
+
+
+class FakeEntry:
+    def __init__(self):
+        self.data = {"local_engine": "local", "cloud_engine": "cloud", "local_language": "ko", "cloud_language": "en"}
+        self.entry_id = "entry"
+        self.runtime_data = None
+
+    def async_on_unload(self, callback):
+        pass
+
+
+class FallbackTest(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.providers = {}
+        self.local = SimpleNamespace(supported_languages=["ko"], supported_options=[], default_language="ko")
+        self.cloud = SimpleNamespace(supported_languages=["en"], supported_options=[], default_language="en")
+        self.calls = []
+
+        async def get_audio(hass, source):
+            self.calls.append(source)
+            if source not in self.providers:
+                raise RuntimeError("Provider unavailable")
+            return "mp3", source.encode()
+
+        tts = SimpleNamespace(get_engine_instance=lambda hass, engine: self.providers.get(engine), generate_media_source_id=lambda hass, **kwargs: kwargs["engine"], async_get_media_source_audio=get_audio)
+        async def forward(entry, platforms):
+            pass
+
+        self.hass = SimpleNamespace(config_entries=SimpleNamespace(async_forward_entry_setups=forward))
+        self.entry = FakeEntry()
+        common = {"CONF_LOCAL_ENGINE": "local_engine", "CONF_CLOUD_ENGINE": "cloud_engine", "CONF_LOCAL_LANGUAGE": "local_language", "CONF_CLOUD_LANGUAGE": "cloud_language"}
+        init = dict(common, ha_tts=tts, ConfigEntryNotReady=NotReady, AudioCache=FakeCache, Platform=SimpleNamespace(TTS="tts"), async_track_time_interval=lambda *args: lambda: None, timedelta=__import__("datetime").timedelta)
+        load_definitions(ROOT / "__init__.py", {"async_setup_entry"}, init)
+        self.setup = init["async_setup_entry"]
+        import re
+        from time import monotonic
+        ns = dict(common, tts=tts, TextToSpeechEntity=object, Lock=asyncio.Lock, timeout=asyncio.timeout, monotonic=monotonic, re=re, CLOUD_TIMEOUT_SECONDS=5, CLOUD_FIRST="cloud_first", LOCAL_FIRST="local_first", CONF_MODE="mode", CONF_TTS_TYPE="tts_type", DEFAULT_TTS_TYPE="general", TTS_TYPE_ASSIST="assist", CONF_ADAPTIVE_CACHE="adaptive_cache", CONF_DEBUG="debug", PROVIDER_FIELDS=(("local_engine", "local_language", "local_voice"), ("cloud_engine", "cloud_language", "cloud_voice")))
+        load_definitions(ROOT / "tts.py", {"async_setup_entry", "HybridTTSEntity"}, ns)
+        self.platform_setup = ns["async_setup_entry"]
+
+    async def make_entity(self):
+        await self.setup(self.hass, self.entry)
+        entities = []
+        await self.platform_setup(self.hass, self.entry, entities.extend)
+        entities[0].hass = self.hass
+        return entities[0]
+
+    async def test_cloud_only_then_local_recovers(self):
+        self.providers["cloud"] = self.cloud
+        entity = await self.make_entity()
+        self.assertEqual(await entity.async_get_tts_audio("hello", "ko", {}), ("mp3", b"cloud"))
+        self.assertEqual(self.calls, ["local", "cloud"])
+        self.calls.clear()
+        self.providers["local"] = self.local
+        self.assertEqual(await entity.async_get_tts_audio("hello", "ko", {}), ("mp3", b"local"))
+        self.assertEqual(self.calls, ["local"])
+
+    async def test_local_only_then_cloud_recovers(self):
+        self.providers["local"] = self.local
+        self.entry.data["mode"] = "cloud_first"
+        entity = await self.make_entity()
+        self.assertEqual(await entity.async_get_tts_audio("hello", "ko", {}), ("mp3", b"local"))
+        self.providers["cloud"] = self.cloud
+        self.assertEqual(await entity.async_get_tts_audio("hello", "ko", {}), ("mp3", b"cloud"))
+
+    async def test_both_missing_or_without_languages_retry(self):
+        with self.assertRaises(NotReady):
+            await self.setup(self.hass, self.entry)
+        self.providers["local"] = SimpleNamespace(supported_languages=[])
+        with self.assertRaises(NotReady):
+            await self.setup(self.hass, self.entry)
+
+    async def test_provider_stops_after_setup(self):
+        self.providers.update(local=self.local, cloud=self.cloud)
+        entity = await self.make_entity()
+        self.assertEqual(await entity.async_get_tts_audio("hello", "ko", {}), ("mp3", b"local"))
+        del self.providers["local"]
+        self.assertEqual(await entity.async_get_tts_audio("hello", "ko", {}), ("mp3", b"cloud"))
+        del self.providers["cloud"]
+        with self.assertRaises(RuntimeError):
+            await entity.async_get_tts_audio("hello", "ko", {})
+
+
+if __name__ == "__main__":
+    unittest.main()

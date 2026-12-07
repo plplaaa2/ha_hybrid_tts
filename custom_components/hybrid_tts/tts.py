@@ -1,6 +1,6 @@
 """TTS entity that routes complete responses to configured providers."""
 
-# Summary: Set up TTS from the validated provider snapshot and route responses.
+# Summary: Set up TTS from available providers and route responses with fallback.
 # Related files: config_flow.py, __init__.py, translations/en.json, translations/ko.json.
 
 from asyncio import Lock, timeout
@@ -44,20 +44,19 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up the configured Hybrid TTS entity."""
-    cloud_engine = entry.data[CONF_CLOUD_ENGINE]
-    local_provider = entry.runtime_data.local_provider
-    cloud_provider = tts.get_engine_instance(hass, cloud_engine)
-
-    languages = set(entry.runtime_data.local_languages)
-    options = set(local_provider.supported_options or [])
-    if cloud_provider is not None:
-        common_languages = languages.intersection(cloud_provider.supported_languages or [])
+    providers = entry.runtime_data.setup_providers
+    provider = providers[0]
+    languages = set(provider.supported_languages or [])
+    options = set(provider.supported_options or [])
+    if len(providers) > 1:
+        other_provider = providers[1]
+        common_languages = languages.intersection(other_provider.supported_languages or [])
         if common_languages:
             languages = common_languages
-        options.intersection_update(cloud_provider.supported_options or [])
+        options.intersection_update(other_provider.supported_options or [])
     else:
         options.clear()
-    default_language = local_provider.default_language
+    default_language = provider.default_language
     if default_language not in languages:
         default_language = min(languages)
     if configured_local := entry.data.get(CONF_LOCAL_LANGUAGE):
