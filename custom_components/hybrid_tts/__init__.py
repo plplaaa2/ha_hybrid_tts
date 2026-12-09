@@ -1,6 +1,6 @@
 """Home Assistant integration entry point for Hybrid TTS."""
 
-# Summary: Validate TTS readiness before platform setup and manage the cache action.
+# Summary: Start when either TTS provider is ready and manage the cache action.
 # Related files: cache.py, config_flow.py, services.yaml, tts.py.
 
 import probatio
@@ -16,7 +16,7 @@ from homeassistant.helpers.service import async_register_admin_service
 from homeassistant.helpers.event import async_track_time_interval
 
 from .cache import AudioCache
-from .config_flow import CONF_LOCAL_ENGINE, DOMAIN
+from .config_flow import CONF_CLOUD_ENGINE, CONF_LOCAL_ENGINE, DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -44,16 +44,16 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up the Hybrid TTS entity for a config entry."""
-    local_provider = ha_tts.get_engine_instance(hass, entry.data[CONF_LOCAL_ENGINE])
-    if local_provider is None:
-        raise ConfigEntryNotReady("The configured local TTS provider is not available")
-    languages = list(local_provider.supported_languages or [])
-    if not languages:
-        raise ConfigEntryNotReady("Configured TTS providers do not expose languages")
+    providers = [
+        ha_tts.get_engine_instance(hass, entry.data[key])
+        for key in (CONF_LOCAL_ENGINE, CONF_CLOUD_ENGINE)
+    ]
+    providers = [provider for provider in providers if provider is not None and provider.supported_languages]
+    if not providers:
+        raise ConfigEntryNotReady("No configured TTS provider with supported languages is available")
     if not isinstance(getattr(entry, "runtime_data", None), AudioCache):
         entry.runtime_data = AudioCache(hass, entry.entry_id)
-    entry.runtime_data.local_provider = local_provider
-    entry.runtime_data.local_languages = languages
+    entry.runtime_data.setup_providers = providers
     async def cleanup(_now):
         try:
             await entry.runtime_data.async_cleanup()
