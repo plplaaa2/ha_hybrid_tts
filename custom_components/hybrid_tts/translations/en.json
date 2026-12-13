@@ -40,6 +40,7 @@
         "data": {
           "local_engine": "Local TTS provider",
           "cloud_engine": "Cloud TTS provider",
+          "cloud_timeout": "Cloud response timeout (seconds)",
           "debug": "Detailed debugging",
           "mode": "TTS priority",
           "adaptive_cache": "Enable Assist adaptive cache",
