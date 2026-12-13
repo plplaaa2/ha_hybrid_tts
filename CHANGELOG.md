@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.4
+
+### Added
+
+- Allow configuring the cloud synthesis timeout from 1 to 120 seconds for general and Assist TTS, retaining the existing 5-second default.
+
 ## 1.0.3
 
 ### Fixed
