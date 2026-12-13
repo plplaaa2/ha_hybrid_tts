@@ -22,12 +22,14 @@ from .config_flow import (
     CONF_CACHE_DAYS,
     CONF_CLOUD_ENGINE,
     CONF_CLOUD_LANGUAGE,
+    CONF_CLOUD_TIMEOUT,
     CONF_DEBUG,
     CONF_LOCAL_ENGINE,
     CONF_LOCAL_LANGUAGE,
     CONF_MODE,
     CONF_TTS_TYPE,
     DEFAULT_TTS_TYPE,
+    DEFAULT_CLOUD_TIMEOUT,
     LOCAL_FIRST,
     MAX_CACHE_DAYS,
     PROVIDER_FIELDS,
@@ -35,7 +37,6 @@ from .config_flow import (
 )
 
 _LOGGER = logging.getLogger(__name__)
-CLOUD_TIMEOUT_SECONDS = 5
 
 
 async def async_setup_entry(
@@ -193,7 +194,7 @@ class HybridTTSEntity(TextToSpeechEntity):
     ) -> tuple[str, bytes]:
         """Apply a wait limit to cloud synthesis in either mode."""
         if engine == self._entry.data[CONF_CLOUD_ENGINE]:
-            async with timeout(CLOUD_TIMEOUT_SECONDS):
+            async with timeout(self._entry.data.get(CONF_CLOUD_TIMEOUT, DEFAULT_CLOUD_TIMEOUT)):
                 return await self._async_synthesize(engine, message, language, options)
         return await self._async_synthesize(engine, message, language, options)
 

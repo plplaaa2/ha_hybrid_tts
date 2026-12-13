@@ -40,6 +40,7 @@
         "data": {
           "local_engine": "로컬 TTS 제공자",
           "cloud_engine": "클라우드 TTS 제공자",
+          "cloud_timeout": "클라우드 응답 제한 시간 (초)",
           "debug": "상세 디버그",
           "mode": "TTS 우선 모드",
           "adaptive_cache": "Assist 적응형 캐시 사용",

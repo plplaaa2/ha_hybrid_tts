@@ -13,6 +13,9 @@ import probatio
 DOMAIN = "hybrid_tts"
 CONF_LOCAL_ENGINE = "local_engine"
 CONF_CLOUD_ENGINE = "cloud_engine"
+CONF_CLOUD_TIMEOUT = "cloud_timeout"
+DEFAULT_CLOUD_TIMEOUT = 5
+MAX_CLOUD_TIMEOUT = 120
 CONF_TTS_TYPE = "tts_type"
 CONF_ADAPTIVE_CACHE = "adaptive_cache"
 CONF_CACHE_DAYS = "cache_days"
@@ -171,6 +174,9 @@ class HybridTTSConfigFlow(ConfigFlow, domain=DOMAIN):
                         options=choices,
                         mode=selector.SelectSelectorMode.DROPDOWN,
                     )
+                ),
+                probatio.Required(CONF_CLOUD_TIMEOUT, default=DEFAULT_CLOUD_TIMEOUT): selector.NumberSelector(
+                    selector.NumberSelectorConfig(min=1, max=MAX_CLOUD_TIMEOUT, step=1, mode=selector.NumberSelectorMode.BOX)
                 ),
                 probatio.Required(CONF_DEBUG, default=False): (
                     selector.BooleanSelector()

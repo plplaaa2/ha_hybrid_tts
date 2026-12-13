@@ -37,6 +37,7 @@ To change these options, open **Settings → Devices & services → the relevant
 | --- | --- | --- |
 | Local TTS provider | Select a registered local speech synthesis engine. | Required |
 | Cloud TTS provider | Select a registered cloud engine distinct from the local engine. | Required |
+| Cloud response timeout | Set the maximum wait for cloud synthesis from 1 to 120 seconds. | 5 seconds |
 | TTS priority | Choose which provider synthesizes speech first. | Local first |
 | Language per provider | Select a language supported by each engine. For example, the local engine can use `ko` while the cloud engine uses `ko-KR`. | Required |
 | Voice per provider | Pick a voice if the provider lists voices for the selected language. | Provider default |
@@ -50,7 +51,7 @@ Assist TTS supports an adaptive cache with a configurable retention of 1–60 da
 
 In **Local first** mode, Hybrid TTS tries the local engine and falls back to the cloud engine once if local synthesis fails. In **Cloud first** mode, it tries the cloud engine and falls back to the local engine once if cloud synthesis fails, including when the internet connection is down. Each attempt uses the language and voice configured for that provider.
 
-Hybrid TTS waits up to five seconds for cloud synthesis. An unavailable provider or an empty audio result counts as a failure. Hybrid TTS applies no time limit to local synthesis. Assist may play a cached audio response without calling Hybrid TTS again.
+Hybrid TTS waits up to the configured timeout for cloud synthesis. An unavailable provider or an empty audio result counts as a failure. Hybrid TTS applies no time limit to local synthesis. Assist may play a cached audio response without calling Hybrid TTS again.
 
 To keep voice commands such as lighting control and device status queries available during internet outages, you can pair Hybrid TTS with local speech-to-text and [Korea Smart Intent Agent](https://github.com/plplaaa2/smart_intent_agent).
 
