@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.3
+
+### Fixed
+
+- fix: allow Hybrid TTS setup and fallback when only one TTS provider is available
+
 ## 1.0.2
 
 ### Fixed
