@@ -1,9 +1,9 @@
 """TTS entity that routes complete responses to configured providers."""
 
-# Summary: Set up TTS from available providers and route responses with fallback.
+# Summary: Route TTS with fallback and record per-provider timing when debugging.
 # Related files: config_flow.py, __init__.py, translations/en.json, translations/ko.json.
 
-from asyncio import Lock, timeout
+from asyncio import Lock, current_task, timeout
 import logging
 import re
 from time import monotonic
@@ -192,11 +192,27 @@ class HybridTTSEntity(TextToSpeechEntity):
     async def _async_try_provider(
         self, engine: str, message: str, language: str, options: dict[str, Any]
     ) -> tuple[str, bytes]:
-        """Apply a wait limit to cloud synthesis in either mode."""
-        if engine == self._entry.data[CONF_CLOUD_ENGINE]:
-            async with timeout(self._entry.data.get(CONF_CLOUD_TIMEOUT, DEFAULT_CLOUD_TIMEOUT)):
-                return await self._async_synthesize(engine, message, language, options)
-        return await self._async_synthesize(engine, message, language, options)
+        """Time each provider attempt and apply the configured cloud wait limit."""
+        is_cloud = engine == self._entry.data[CONF_CLOUD_ENGINE]
+        limit = self._entry.data.get(CONF_CLOUD_TIMEOUT, DEFAULT_CLOUD_TIMEOUT) if is_cloud else None
+        debug = self._entry.data.get(CONF_DEBUG, False)
+        started = monotonic()
+        request = hex(id(current_task())) if debug else None
+        if debug:
+            _LOGGER.warning("TTS attempt=%s engine=%s stage=start timeout=%s", request, engine, limit if is_cloud else "-")
+        try:
+            if is_cloud:
+                async with timeout(limit):
+                    result = await self._async_synthesize(engine, message, language, options)
+            else:
+                result = await self._async_synthesize(engine, message, language, options)
+        except BaseException as err:
+            if debug:
+                _LOGGER.warning("TTS attempt=%s engine=%s stage=failed elapsed=%.2fs error=%s", request, engine, monotonic() - started, type(err).__name__)
+            raise
+        if debug:
+            _LOGGER.warning("TTS attempt=%s engine=%s stage=done elapsed=%.2fs", request, engine, monotonic() - started)
+        return result
 
     def _provider_settings(
         self,

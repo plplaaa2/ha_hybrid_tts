@@ -5,6 +5,7 @@
 
 import ast
 import asyncio
+import logging
 from pathlib import Path
 from types import SimpleNamespace
 import unittest
@@ -67,7 +68,7 @@ class FallbackTest(unittest.IsolatedAsyncioTestCase):
         self.setup = init["async_setup_entry"]
         import re
         from time import monotonic
-        ns = dict(common, tts=tts, TextToSpeechEntity=object, Lock=asyncio.Lock, timeout=asyncio.timeout, monotonic=monotonic, re=re, CONF_CLOUD_TIMEOUT="cloud_timeout", DEFAULT_CLOUD_TIMEOUT=5, CLOUD_FIRST="cloud_first", LOCAL_FIRST="local_first", CONF_MODE="mode", CONF_TTS_TYPE="tts_type", DEFAULT_TTS_TYPE="general", TTS_TYPE_ASSIST="assist", CONF_ADAPTIVE_CACHE="adaptive_cache", CONF_DEBUG="debug", PROVIDER_FIELDS=(("local_engine", "local_language", "local_voice"), ("cloud_engine", "cloud_language", "cloud_voice")))
+        ns = dict(common, tts=tts, TextToSpeechEntity=object, Lock=asyncio.Lock, current_task=asyncio.current_task, timeout=asyncio.timeout, monotonic=monotonic, re=re, _LOGGER=logging.getLogger("hybrid_tts_test"), CONF_CLOUD_TIMEOUT="cloud_timeout", DEFAULT_CLOUD_TIMEOUT=5, CLOUD_FIRST="cloud_first", LOCAL_FIRST="local_first", CONF_MODE="mode", CONF_TTS_TYPE="tts_type", DEFAULT_TTS_TYPE="general", TTS_TYPE_ASSIST="assist", CONF_ADAPTIVE_CACHE="adaptive_cache", CONF_DEBUG="debug", PROVIDER_FIELDS=(("local_engine", "local_language", "local_voice"), ("cloud_engine", "cloud_language", "cloud_voice")))
         load_definitions(ROOT / "tts.py", {"async_setup_entry", "HybridTTSEntity"}, ns)
         self.platform_setup = ns["async_setup_entry"]
 
@@ -127,6 +128,25 @@ class FallbackTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await entity.async_get_tts_audio("hello", "ko", {}), ("mp3", b"local"))
         self.entry.data["cloud_timeout"] = 0.1
         self.assertEqual(await entity.async_get_tts_audio("hello", "ko", {}), ("mp3", b"cloud"))
+
+    async def test_debug_logs_each_attempt_without_message(self):
+        self.providers["local"] = self.local
+        self.entry.data.update(mode="cloud_first", debug=True, cloud_timeout=0.01)
+        entity = await self.make_entity()
+        async def synthesize(engine, message, language, options):
+            if engine == "cloud":
+                await asyncio.sleep(0.03)
+            return "mp3", b"audio"
+        entity._async_synthesize = synthesize
+        with self.assertLogs("hybrid_tts_test", level="WARNING") as captured:
+            self.assertEqual(await entity.async_get_tts_audio("private message", "ko", {}), ("mp3", b"audio"))
+        logs = "\n".join(captured.output)
+        self.assertIn("engine=cloud stage=start timeout=0.01", logs)
+        self.assertIn("engine=cloud stage=failed", logs)
+        self.assertIn("error=TimeoutError", logs)
+        self.assertIn("engine=local stage=start", logs)
+        self.assertIn("engine=local stage=done", logs)
+        self.assertNotIn("private message", logs)
 
 
 if __name__ == "__main__":

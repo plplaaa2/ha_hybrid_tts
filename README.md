@@ -57,7 +57,7 @@ To keep voice commands such as lighting control and device status queries availa
 
 ### Detailed debugging
 
-Enable **Detailed debugging**, repeat the voice command, and open **Settings → System → Logs** to see Hybrid TTS entries. The TTS stage in the Assist debug trace shows the top-level engine and its input and output. The system log shows the underlying provider and fallback reason.
+Enable **Detailed debugging**, repeat the voice command, and open **Settings → System → Logs** to see each provider attempt's start, completion, duration, timeout and error type. Attempts for the same request share an `attempt` value. Message text and audio are not logged.
 
 ## Support
 
