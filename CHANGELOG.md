@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.5
+
+### Added
+
+- Stream cloud and local TTS audio from providers that support streaming, with fallback before playback begins.
+- Add per-provider timing diagnostics for synthesis and time to first audio.
+
 ## 1.0.4
 
 ### Added
