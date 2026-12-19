@@ -6,6 +6,7 @@
 import ast
 import asyncio
 import logging
+from contextlib import aclosing
 from pathlib import Path
 from types import SimpleNamespace
 import unittest
@@ -56,7 +57,7 @@ class FallbackTest(unittest.IsolatedAsyncioTestCase):
                 raise RuntimeError("Provider unavailable")
             return "mp3", source.encode()
 
-        tts = SimpleNamespace(get_engine_instance=lambda hass, engine: self.providers.get(engine), generate_media_source_id=lambda hass, **kwargs: kwargs["engine"], async_get_media_source_audio=get_audio)
+        tts = SimpleNamespace(DATA_TTS_MANAGER="tts_manager", get_engine_instance=lambda hass, engine: self.providers.get(engine), generate_media_source_id=lambda hass, **kwargs: kwargs["engine"], async_get_media_source_audio=get_audio)
         async def forward(entry, platforms):
             pass
 
@@ -68,7 +69,8 @@ class FallbackTest(unittest.IsolatedAsyncioTestCase):
         self.setup = init["async_setup_entry"]
         import re
         from time import monotonic
-        ns = dict(common, tts=tts, TextToSpeechEntity=object, Lock=asyncio.Lock, current_task=asyncio.current_task, timeout=asyncio.timeout, monotonic=monotonic, re=re, _LOGGER=logging.getLogger("hybrid_tts_test"), CONF_CLOUD_TIMEOUT="cloud_timeout", DEFAULT_CLOUD_TIMEOUT=5, CLOUD_FIRST="cloud_first", LOCAL_FIRST="local_first", CONF_MODE="mode", CONF_TTS_TYPE="tts_type", DEFAULT_TTS_TYPE="general", TTS_TYPE_ASSIST="assist", CONF_ADAPTIVE_CACHE="adaptive_cache", CONF_DEBUG="debug", PROVIDER_FIELDS=(("local_engine", "local_language", "local_voice"), ("cloud_engine", "cloud_language", "cloud_voice")))
+        ns = dict(common, tts=tts, TextToSpeechEntity=object, TTSAudioResponse=lambda extension, data_gen: SimpleNamespace(extension=extension, data_gen=data_gen), EmptyAudioError=RuntimeError, aclosing=aclosing, Lock=asyncio.Lock, current_task=asyncio.current_task, timeout=asyncio.timeout, monotonic=monotonic, re=re, _LOGGER=logging.getLogger("hybrid_tts_test"), CONF_CLOUD_TIMEOUT="cloud_timeout", DEFAULT_CLOUD_TIMEOUT=5, CLOUD_FIRST="cloud_first", LOCAL_FIRST="local_first", CONF_MODE="mode", CONF_TTS_TYPE="tts_type", DEFAULT_TTS_TYPE="general", TTS_TYPE_ASSIST="assist", CONF_ADAPTIVE_CACHE="adaptive_cache", CONF_DEBUG="debug", PROVIDER_FIELDS=(("local_engine", "local_language", "local_voice"), ("cloud_engine", "cloud_language", "cloud_voice")))
+        ns.update(MAX_CACHE_DAYS=60, CONF_CACHE_DAYS="cache_days")
         load_definitions(ROOT / "tts.py", {"async_setup_entry", "HybridTTSEntity"}, ns)
         self.platform_setup = ns["async_setup_entry"]
 
@@ -147,6 +149,122 @@ class FallbackTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("engine=local stage=start", logs)
         self.assertIn("engine=local stage=done", logs)
         self.assertNotIn("private message", logs)
+
+    async def test_stream_delivers_first_chunk_before_provider_finishes(self):
+        self.providers.update(local=self.local, cloud=self.cloud)
+        self.entry.data["mode"] = "cloud_first"
+        entity = await self.make_entity()
+        gate = asyncio.Event()
+        calls = []
+        class Result:
+            def async_set_message(self, message):
+                calls.append(message)
+            async def async_stream_result(self):
+                yield b"first"
+                await gate.wait()
+                yield b"second"
+        class Manager:
+            def async_create_result_stream(self, engine, **kwargs):
+                calls.append((engine, kwargs["options"]["preferred_format"]))
+                return Result()
+        self.hass.data = {"tts_manager": Manager()}
+        async def message():
+            yield "A long response. Another sentence."
+        response = await entity.async_stream_tts_audio(SimpleNamespace(message_gen=message(), language="ko", options={}))
+        self.assertEqual(response.extension, "mp3")
+        self.assertEqual(await anext(response.data_gen), b"first")
+        self.assertFalse(gate.is_set())
+        gate.set()
+        self.assertEqual(await anext(response.data_gen), b"second")
+        await response.data_gen.aclose()
+        self.assertEqual(calls[0], ("cloud", "mp3"))
+        self.entry.data["mode"] = "local_first"
+        response = await entity.async_stream_tts_audio(SimpleNamespace(message_gen=message(), language="ko", options={}))
+        self.assertEqual(await anext(response.data_gen), b"first")
+        await response.data_gen.aclose()
+        self.assertEqual(calls[-2], ("local", "mp3"))
+
+    async def test_stream_assist_cache_records_after_completion(self):
+        self.providers.update(local=self.local, cloud=self.cloud)
+        self.entry.data.update(tts_type="assist", adaptive_cache=True)
+        entity = await self.make_entity()
+        records = []
+        class Cache:
+            generation = 0
+            @staticmethod
+            def key(*parts):
+                return str(parts)
+            async def async_adaptive_read(self, *args):
+                return None
+            async def async_record(self, *args):
+                records.append(args)
+        class Result:
+            def async_set_message(self, message):
+                pass
+            async def async_stream_result(self):
+                yield b"one"
+                yield b"two"
+        class Manager:
+            def async_create_result_stream(self, engine, **kwargs):
+                return Result()
+        self.entry.runtime_data = Cache()
+        self.hass.data = {"tts_manager": Manager()}
+        async def message():
+            yield "A short sentence."
+        response = await entity.async_stream_tts_audio(SimpleNamespace(message_gen=message(), language="ko", options={}))
+        self.assertEqual(await anext(response.data_gen), b"one")
+        self.assertEqual(records, [])
+        self.assertEqual([chunk async for chunk in response.data_gen], [b"two"])
+        self.assertEqual(records[0][2], ("mp3", b"onetwo"))
+
+    async def test_stream_falls_back_only_before_first_audio(self):
+        self.providers.update(local=self.local, cloud=self.cloud)
+        self.entry.data.update(mode="cloud_first", cloud_timeout=0.01)
+        entity = await self.make_entity()
+        calls = []
+        class Result:
+            def __init__(self, engine):
+                self.engine = engine
+            def async_set_message(self, message):
+                pass
+            async def async_stream_result(self):
+                if self.engine == "cloud":
+                    await asyncio.sleep(0.03)
+                yield self.engine.encode()
+        class Manager:
+            def async_create_result_stream(self, engine, **kwargs):
+                calls.append(engine)
+                return Result(engine)
+        self.hass.data = {"tts_manager": Manager()}
+        async def message():
+            yield "First sentence. Second sentence."
+        response = await entity.async_stream_tts_audio(SimpleNamespace(message_gen=message(), language="ko", options={}))
+        self.assertEqual([chunk async for chunk in response.data_gen], [b"local"])
+        self.assertEqual(calls, ["cloud", "local"])
+
+    async def test_stream_failure_after_first_audio_does_not_fallback(self):
+        self.providers.update(local=self.local, cloud=self.cloud)
+        self.entry.data["mode"] = "cloud_first"
+        entity = await self.make_entity()
+        calls = []
+        class Result:
+            def async_set_message(self, message):
+                pass
+            async def async_stream_result(self):
+                yield b"first"
+                raise RuntimeError("interrupted")
+        class Manager:
+            def async_create_result_stream(self, engine, **kwargs):
+                calls.append(engine)
+                return Result()
+        self.hass.data = {"tts_manager": Manager()}
+        async def message():
+            yield "First sentence. Second sentence."
+        response = await entity.async_stream_tts_audio(SimpleNamespace(message_gen=message(), language="ko", options={}))
+        self.assertEqual(await anext(response.data_gen), b"first")
+        with self.assertRaises(RuntimeError):
+            await anext(response.data_gen)
+        self.assertEqual(calls, ["cloud"])
 
 
 if __name__ == "__main__":

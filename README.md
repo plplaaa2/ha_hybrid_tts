@@ -53,6 +53,8 @@ In **Local first** mode, Hybrid TTS tries the local engine and falls back to the
 
 Hybrid TTS waits up to the configured timeout for cloud synthesis. An unavailable provider or an empty audio result counts as a failure. Hybrid TTS applies no time limit to local synthesis. Assist may play a cached audio response without calling Hybrid TTS again.
 
+Providers that support streaming forward audio chunks as they arrive. For streaming requests the cloud timeout applies until the first audio chunk. A provider failure before audio starts triggers fallback; an error after playback starts stops the response. Providers without streaming return complete audio.
+
 To keep voice commands such as lighting control and device status queries available during internet outages, you can pair Hybrid TTS with local speech-to-text and [Korea Smart Intent Agent](https://github.com/plplaaa2/smart_intent_agent).
 
 ### Detailed debugging
