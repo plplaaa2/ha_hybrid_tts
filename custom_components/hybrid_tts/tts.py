@@ -1,16 +1,17 @@
-"""TTS entity that routes complete responses to configured providers."""
+"""TTS entity that routes buffered and streaming responses to providers."""
 
-# Summary: Set up TTS from available providers and route responses with fallback.
+# Summary: Stream or buffer TTS with safe fallback and per-provider diagnostics.
 # Related files: config_flow.py, __init__.py, translations/en.json, translations/ko.json.
 
-from asyncio import Lock, timeout
+from asyncio import Lock, current_task, timeout
+from contextlib import aclosing
 import logging
 import re
 from time import monotonic
 from typing import Any
 
 from homeassistant.components import tts
-from homeassistant.components.tts import TextToSpeechEntity
+from homeassistant.components.tts import TextToSpeechEntity, TTSAudioRequest, TTSAudioResponse
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
@@ -133,6 +134,123 @@ class HybridTTSEntity(TextToSpeechEntity):
         self._debug_route(mode, fallback, started, fallback_reason)
         return audio
 
+    # Summary: Stream each provider through HA and fall back before audio starts.
+    # Related files: cache.py, config_flow.py, tests/test_provider_fallback.py.
+    async def async_stream_tts_audio(self, request: TTSAudioRequest) -> TTSAudioResponse:
+        """Forward provider audio as it arrives while retaining safe fallback."""
+        message = "".join([part async for part in request.message_gen])
+        local = self._entry.data[CONF_LOCAL_ENGINE]
+        cloud = self._entry.data[CONF_CLOUD_ENGINE]
+        mode = self._entry.data.get(CONF_MODE, LOCAL_FIRST)
+        primary, fallback = (cloud, local) if mode == CLOUD_FIRST else (local, cloud)
+        started = monotonic()
+        cache_info = None
+        if (self._entry.data.get(CONF_TTS_TYPE, DEFAULT_TTS_TYPE) == TTS_TYPE_ASSIST
+            and self._entry.data.get(CONF_ADAPTIVE_CACHE, True)
+            and self._is_single_sentence(message)):
+            cache = self._entry.runtime_data
+            days = min(MAX_CACHE_DAYS, max(1, int(self._entry.data.get(CONF_CACHE_DAYS, 14))))
+            try:
+                profiles = {engine: self._provider_settings(engine, request.language, request.options) for engine in (primary, fallback)}
+                request_key = cache.key("request-v1", message, profiles)
+                keys = {engine: cache.key("adaptive-v1", message, engine, profiles[engine]) for engine in (primary, fallback)}
+                cache_info = (cache, days, request_key, keys, cache.generation)
+                cached = await cache.async_adaptive_read(keys[primary], days)
+                if cached:
+                    self._debug_route(mode, primary, started, "cache_hit")
+                    return self._stream_cached_audio(cached)
+            except (OSError, TypeError, ValueError):
+                cache_info = None
+        try:
+            stream, first = await self._async_start_provider_stream(primary, message, request.language, request.options)
+        except Exception as err:
+            reason = type(err).__name__
+            if cache_info:
+                cache, days, _, keys, _ = cache_info
+                try:
+                    cached = await cache.async_adaptive_read(keys[fallback], days)
+                except OSError:
+                    cached = None
+                if cached:
+                    self._debug_route(mode, fallback, started, "cache_hit")
+                    return self._stream_cached_audio(cached)
+            try:
+                stream, first = await self._async_start_provider_stream(fallback, message, request.language, request.options)
+            except Exception as fallback_err:
+                self._debug_route(mode, fallback, started, reason, type(fallback_err).__name__)
+                raise
+            selected = fallback
+            self._debug_route(mode, fallback, started, reason)
+        else:
+            selected = primary
+            self._debug_route(mode, primary, started)
+
+        async def forward_audio():
+            collected = bytearray(first) if cache_info and len(first) <= 4194304 else None
+            async with aclosing(stream):
+                try:
+                    yield first
+                    async for chunk in stream:
+                        if chunk:
+                            if collected is not None:
+                                if len(collected) + len(chunk) <= 4194304:
+                                    collected.extend(chunk)
+                                else:
+                                    collected = None
+                            yield chunk
+                except Exception as err:
+                    if self._entry.data.get(CONF_DEBUG, False):
+                        _LOGGER.warning("TTS stream failed after audio started: error=%s", type(err).__name__)
+                    raise
+            if cache_info and collected is not None:
+                cache, days, request_key, keys, generation = cache_info
+                try:
+                    fallback_cached = await cache.async_adaptive_read(keys[fallback], days, False) if selected == primary else None
+                    await cache.async_record(request_key, keys[selected], ("mp3", bytes(collected)), days, bool(fallback_cached), generation)
+                except OSError:
+                    _LOGGER.warning("Hybrid TTS adaptive cache write failed")
+
+        return TTSAudioResponse("mp3", forward_audio())
+
+    @staticmethod
+    def _stream_cached_audio(audio):
+        """Return an already cached response as a stream."""
+        extension, contents = audio
+        async def data():
+            yield contents
+        return TTSAudioResponse(extension, data())
+
+    async def _async_start_provider_stream(self, engine, message, language, options):
+        """Return the first nonempty audio chunk before committing to a provider."""
+        language, options = self._provider_settings(engine, language, options)
+        options = {**options, "preferred_format": "mp3"}
+        manager = self.hass.data[tts.DATA_TTS_MANAGER]
+        result = manager.async_create_result_stream(engine, use_file_cache=False, language=language, options=options)
+        result.async_set_message(message)
+        stream = result.async_stream_result()
+        is_cloud = engine == self._entry.data[CONF_CLOUD_ENGINE]
+        limit = self._entry.data.get(CONF_CLOUD_TIMEOUT, DEFAULT_CLOUD_TIMEOUT) if is_cloud else None
+        debug = self._entry.data.get(CONF_DEBUG, False)
+        started = monotonic()
+        attempt = hex(id(current_task())) if debug else None
+        if debug:
+            _LOGGER.warning("TTS attempt=%s engine=%s stage=start timeout=%s", attempt, engine, limit if is_cloud else "-")
+        try:
+            async with timeout(limit):
+                async for first in stream:
+                    if first:
+                        break
+                else:
+                    raise EmptyAudioError("TTS provider returned empty audio")
+        except BaseException as err:
+            await stream.aclose()
+            if debug:
+                _LOGGER.warning("TTS attempt=%s engine=%s stage=failed elapsed=%.2fs error=%s", attempt, engine, monotonic() - started, type(err).__name__)
+            raise
+        if debug:
+            _LOGGER.warning("TTS attempt=%s engine=%s stage=first_audio elapsed=%.2fs", attempt, engine, monotonic() - started)
+        return stream, first
+
     @staticmethod
     def _is_single_sentence(message: str) -> bool:
         """Accept one nonempty sentence, including text without punctuation."""
@@ -192,11 +310,27 @@ class HybridTTSEntity(TextToSpeechEntity):
     async def _async_try_provider(
         self, engine: str, message: str, language: str, options: dict[str, Any]
     ) -> tuple[str, bytes]:
-        """Apply a wait limit to cloud synthesis in either mode."""
-        if engine == self._entry.data[CONF_CLOUD_ENGINE]:
-            async with timeout(self._entry.data.get(CONF_CLOUD_TIMEOUT, DEFAULT_CLOUD_TIMEOUT)):
-                return await self._async_synthesize(engine, message, language, options)
-        return await self._async_synthesize(engine, message, language, options)
+        """Time each provider attempt and apply the configured cloud wait limit."""
+        is_cloud = engine == self._entry.data[CONF_CLOUD_ENGINE]
+        limit = self._entry.data.get(CONF_CLOUD_TIMEOUT, DEFAULT_CLOUD_TIMEOUT) if is_cloud else None
+        debug = self._entry.data.get(CONF_DEBUG, False)
+        started = monotonic()
+        request = hex(id(current_task())) if debug else None
+        if debug:
+            _LOGGER.warning("TTS attempt=%s engine=%s stage=start timeout=%s", request, engine, limit if is_cloud else "-")
+        try:
+            if is_cloud:
+                async with timeout(limit):
+                    result = await self._async_synthesize(engine, message, language, options)
+            else:
+                result = await self._async_synthesize(engine, message, language, options)
+        except BaseException as err:
+            if debug:
+                _LOGGER.warning("TTS attempt=%s engine=%s stage=failed elapsed=%.2fs error=%s", request, engine, monotonic() - started, type(err).__name__)
+            raise
+        if debug:
+            _LOGGER.warning("TTS attempt=%s engine=%s stage=done elapsed=%.2fs", request, engine, monotonic() - started)
+        return result
 
     def _provider_settings(
         self,
