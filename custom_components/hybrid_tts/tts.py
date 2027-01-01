@@ -1,6 +1,6 @@
 """TTS entity that routes buffered and streaming responses to providers."""
 
-# Summary: Stream or buffer TTS with safe fallback and per-provider diagnostics.
+# Summary: Default to FLAC and share effective format options with providers and cache keys.
 # Related files: config_flow.py, __init__.py, translations/en.json, translations/ko.json.
 
 from asyncio import Lock, current_task, timeout
@@ -83,6 +83,7 @@ class HybridTTSEntity(TextToSpeechEntity):
     """Route requests according to the configured provider priority."""
 
     _attr_name = "Hybrid TTS"
+    _attr_default_options = {"preferred_format": "flac"}
 
     def __init__(
         self,
@@ -139,6 +140,7 @@ class HybridTTSEntity(TextToSpeechEntity):
     async def async_stream_tts_audio(self, request: TTSAudioRequest) -> TTSAudioResponse:
         """Forward provider audio as it arrives while retaining safe fallback."""
         message = "".join([part async for part in request.message_gen])
+        output_format = request.options.get("preferred_format", "flac")
         local = self._entry.data[CONF_LOCAL_ENGINE]
         cloud = self._entry.data[CONF_CLOUD_ENGINE]
         mode = self._entry.data.get(CONF_MODE, LOCAL_FIRST)
@@ -206,11 +208,11 @@ class HybridTTSEntity(TextToSpeechEntity):
                 cache, days, request_key, keys, generation = cache_info
                 try:
                     fallback_cached = await cache.async_adaptive_read(keys[fallback], days, False) if selected == primary else None
-                    await cache.async_record(request_key, keys[selected], ("mp3", bytes(collected)), days, bool(fallback_cached), generation)
+                    await cache.async_record(request_key, keys[selected], (output_format, bytes(collected)), days, bool(fallback_cached), generation)
                 except OSError:
                     _LOGGER.warning("Hybrid TTS adaptive cache write failed")
 
-        return TTSAudioResponse("mp3", forward_audio())
+        return TTSAudioResponse(output_format, forward_audio())
 
     @staticmethod
     def _stream_cached_audio(audio):
@@ -223,7 +225,6 @@ class HybridTTSEntity(TextToSpeechEntity):
     async def _async_start_provider_stream(self, engine, message, language, options):
         """Return the first nonempty audio chunk before committing to a provider."""
         language, options = self._provider_settings(engine, language, options)
-        options = {**options, "preferred_format": "mp3"}
         manager = self.hass.data[tts.DATA_TTS_MANAGER]
         result = manager.async_create_result_stream(engine, use_file_cache=False, language=language, options=options)
         result.async_set_message(message)
@@ -339,6 +340,9 @@ class HybridTTSEntity(TextToSpeechEntity):
         options: dict[str, Any],
     ) -> tuple[str, dict[str, Any]]:
         """Resolve the same provider settings for synthesis and cache keys."""
+        # Summary: Include the effective format in both buffered/streamed requests and cache identity.
+        # Related files: cache.py, tests/test_provider_fallback.py.
+        options = {"preferred_format": "flac", **options}
         for engine_key, language_key, voice_key in PROVIDER_FIELDS:
             if engine == self._entry.data[engine_key]:
                 if configured_language := self._entry.data.get(language_key):

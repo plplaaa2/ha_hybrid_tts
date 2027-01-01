@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.6
+
+### Changed
+
+- Default general and Assist TTS output to FLAC and request the same format from downstream providers.
+- Keep streaming response and adaptive cache formats aligned with the requested output format.
+- Include the effective output format in adaptive cache keys to separate new FLAC audio from existing MP3 cache entries.
+- Preserve explicitly requested output formats and existing streaming and fallback behavior.
+
 ## 1.0.5
 
 ### Added

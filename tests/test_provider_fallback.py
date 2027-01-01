@@ -171,18 +171,18 @@ class FallbackTest(unittest.IsolatedAsyncioTestCase):
         async def message():
             yield "A long response. Another sentence."
         response = await entity.async_stream_tts_audio(SimpleNamespace(message_gen=message(), language="ko", options={}))
-        self.assertEqual(response.extension, "mp3")
+        self.assertEqual(response.extension, "flac")
         self.assertEqual(await anext(response.data_gen), b"first")
         self.assertFalse(gate.is_set())
         gate.set()
         self.assertEqual(await anext(response.data_gen), b"second")
         await response.data_gen.aclose()
-        self.assertEqual(calls[0], ("cloud", "mp3"))
+        self.assertEqual(calls[0], ("cloud", "flac"))
         self.entry.data["mode"] = "local_first"
         response = await entity.async_stream_tts_audio(SimpleNamespace(message_gen=message(), language="ko", options={}))
         self.assertEqual(await anext(response.data_gen), b"first")
         await response.data_gen.aclose()
-        self.assertEqual(calls[-2], ("local", "mp3"))
+        self.assertEqual(calls[-2], ("local", "flac"))
 
     async def test_stream_assist_cache_records_after_completion(self):
         self.providers.update(local=self.local, cloud=self.cloud)
@@ -215,7 +215,46 @@ class FallbackTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await anext(response.data_gen), b"one")
         self.assertEqual(records, [])
         self.assertEqual([chunk async for chunk in response.data_gen], [b"two"])
-        self.assertEqual(records[0][2], ("mp3", b"onetwo"))
+        self.assertEqual(records[0][2], ("flac", b"onetwo"))
+        self.assertIn("'preferred_format': 'flac'", records[0][1])
+
+    # Summary: Keep explicit formats and prevent old MP3 cache identities from matching FLAC.
+    # Related files: custom_components/hybrid_tts/tts.py, cache.py.
+    async def test_effective_format_is_shared_with_buffered_requests_and_cache(self):
+        self.providers.update(local=self.local, cloud=self.cloud)
+        entity = await self.make_entity()
+        self.assertEqual(entity._attr_default_options, {"preferred_format": "flac"})
+        options = {"voice": "test"}
+        _, default = entity._provider_settings("local", "ko", options)
+        _, explicit = entity._provider_settings("local", "ko", {"preferred_format": "mp3"})
+        self.assertEqual(default["preferred_format"], "flac")
+        self.assertEqual(explicit["preferred_format"], "mp3")
+        self.assertNotIn("preferred_format", options)
+        calls = []
+        entity._async_synthesize.__globals__["tts"].generate_media_source_id = lambda hass, **kwargs: calls.append(kwargs) or kwargs["engine"]
+        await entity.async_get_tts_audio("hello", "ko", {})
+        self.assertEqual(calls[0]["options"]["preferred_format"], "flac")
+
+    async def test_explicit_stream_format_matches_provider_and_response(self):
+        self.providers.update(local=self.local, cloud=self.cloud)
+        entity = await self.make_entity()
+        calls = []
+        class Result:
+            def async_set_message(self, message):
+                pass
+            async def async_stream_result(self):
+                yield b"audio"
+        class Manager:
+            def async_create_result_stream(self, engine, **kwargs):
+                calls.append(kwargs["options"])
+                return Result()
+        self.hass.data = {"tts_manager": Manager()}
+        async def message():
+            yield "Hello."
+        response = await entity.async_stream_tts_audio(SimpleNamespace(message_gen=message(), language="ko", options={"preferred_format": "wav"}))
+        self.assertEqual(response.extension, "wav")
+        self.assertEqual(calls[0]["preferred_format"], "wav")
+        self.assertEqual([chunk async for chunk in response.data_gen], [b"audio"])
 
     async def test_stream_falls_back_only_before_first_audio(self):
         self.providers.update(local=self.local, cloud=self.cloud)

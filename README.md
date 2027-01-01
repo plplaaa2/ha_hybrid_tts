@@ -3,7 +3,7 @@
 English | [한국어](README.ko.md)
 
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg?style=for-the-badge)](https://github.com/hacs/integration)
-![version](https://img.shields.io/badge/version-v1.0.5-blue.svg?style=for-the-badge)
+![version](https://img.shields.io/badge/version-v1.0.6-blue.svg?style=for-the-badge)
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20Me-F16061?style=for-the-badge&logo=ko-fi)](https://ko-fi.com/plplaaa2)
 
 Hybrid TTS connects your existing local and cloud text-to-speech providers and exposes separate general and Assist TTS entities. If the preferred provider fails, the other provider synthesizes the entire response.
@@ -42,6 +42,8 @@ To change these options, open **Settings → Devices & services → the relevant
 | Language per provider | Select a language supported by each engine. For example, the local engine can use `ko` while the cloud engine uses `ko-KR`. | Required |
 | Voice per provider | Pick a voice if the provider lists voices for the selected language. | Provider default |
 | Detailed debugging | Log the selected mode, provider, elapsed time, and fallback reason. | Off |
+
+General and Assist TTS output defaults to FLAC. The same format is requested from downstream providers and used for streamed responses and adaptive cache entries. Calls can override it with `options.preferred_format`, for example `mp3` or `wav`. Format is included in adaptive cache keys, so new default FLAC requests do not reuse older MP3 entries.
 
 The former fixed-response cache is no longer used. Existing files can be removed with **Clear Hybrid TTS cache** (`hybrid_tts.clear_cache`) in **Developer tools → Actions**. Home Assistant manages its own TTS cache separately.
 
