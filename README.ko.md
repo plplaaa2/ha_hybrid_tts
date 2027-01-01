@@ -3,7 +3,7 @@
 [English](README.md) | 한국어
 
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg?style=for-the-badge)](https://github.com/hacs/integration)
-![version](https://img.shields.io/badge/version-v1.0.5-blue.svg?style=for-the-badge)
+![version](https://img.shields.io/badge/version-v1.0.6-blue.svg?style=for-the-badge)
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20Me-F16061?style=for-the-badge&logo=ko-fi)](https://ko-fi.com/plplaaa2)
 
 Home Assistant에 등록된 로컬과 클라우드 TTS를 연결하고 일반 TTS와 Assist TTS 엔티티를 각각 제공합니다. 우선 제공자가 실패하면 다른 제공자가 응답 전체를 합성합니다.
@@ -42,6 +42,8 @@ HACS에서 이 저장소를 사용자 지정 통합 저장소로 추가하고 **
 | 제공자별 목소리 | 선택한 언어의 목소리 목록이 제공되면 골라 쓸 수 있습니다. | 엔진 기본 목소리 |
 | 상세 디버그 | 시스템 로그에 모드, 제공자, 소요 시간과 폴백 사유를 표시합니다. | 끔 |
 | 클라우드 응답 제한 시간 | 클라우드 합성의 최대 대기 시간을 1~120초로 설정합니다. | 5초 |
+
+일반 TTS와 Assist TTS의 기본 출력 형식은 FLAC입니다. 하위 제공자에도 같은 형식을 요청하며 스트리밍 응답과 적응형 캐시에도 반영합니다. 호출 시 `options.preferred_format`으로 `mp3`나 `wav` 등 다른 형식을 지정할 수 있습니다. 적응형 캐시 키에 형식을 포함하므로 기본 FLAC 요청에서 기존 MP3 캐시를 재사용하지 않습니다.
 
 기존 고정 응답 캐시는 더 이상 사용하지 않습니다. 저장된 파일은 **개발자 도구 → 액션**에서 **Hybrid TTS 캐시 지우기**(`hybrid_tts.clear_cache`)로 삭제할 수 있습니다. Home Assistant의 TTS 캐시는 별도로 관리됩니다.
 
